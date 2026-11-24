@@ -6,6 +6,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import serpapi.SerpApi;
 import serpapi.SerpApiException;
+
+import java.security.PublicKey;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -32,6 +34,7 @@ import org.springframework.stereotype.Service;
             }
         }
 
+
         /**
          * Generates a JsonObject of different outbound and return dates with different prices
          * @param destination_airport closest airport generated from the lat and lngs given
@@ -43,7 +46,7 @@ import org.springframework.stereotype.Service;
             departure_airport = departure_airport.toUpperCase();
 
             Map<String, String> auth = new HashMap<>();
-            auth.put("api_key", "api__key");
+            auth.put("api_key", "api_key");
             auth.put("engine", "google_flights_calendar");
 
             SerpApi client = new SerpApi(auth);
@@ -80,11 +83,11 @@ import org.springframework.stereotype.Service;
              * @param departure_airport, type, outbound_date, return_date
              * @return all_flight_data
              */
-        public static Map<String, FlightQueury> generateFlight(String departure_airport, String outbound_date, String return_date)  {
+        public static Map<String, String> generateFlight(String departure_airport, String outbound_date, String return_date)  {
             String destination_airport = TripHolder.getAirport();
             departure_airport = departure_airport.toUpperCase();
 
-            Map<String, FlightQueury> all_flight_data = new HashMap<>();
+            Map<String, String> all_flight_data = new HashMap<>();
 
             //API stuff - feeding it the parameters
             Map<String, String> auth = new HashMap<>();
@@ -97,6 +100,7 @@ import org.springframework.stereotype.Service;
             params.put("type", "1");
             params.put("outbound_date", outbound_date);
             params.put("return_date", return_date);
+
             JsonObject data = null;
             try {
                 data = client.search(params);
@@ -112,89 +116,79 @@ import org.springframework.stereotype.Service;
             //chooses Array best_flights unless empty, then chooses Array other_flights
             JsonArray flights = (bestFlights != null && !bestFlights.isEmpty()) ? bestFlights : otherFlights;
 
-            int count_flights = flights.size();
-
             //continually loops through every generated flight data from the API and saves it to an instance of FlightQueury
             //If the value retrieved is null then it fills it with placeholders
-            for (int i = 0; i < count_flights; i++) {
 
                 //GOOD - this returns the FIRST flight: info
-                JsonObject firstFlight = flights.get(i).getAsJsonObject();
+                JsonObject firstFlight = flights.get(1).getAsJsonObject();
 
-                //This puts us at the flights array
+                //This puts us at the flights array []
                 JsonArray nested_firstFlights = firstFlight.getAsJsonArray("flights");
+                Gson gson = new GsonBuilder().setPrettyPrinting().create();
+                System.out.println(gson.toJson(firstFlight));
 
-                //This puts us IN the flights array
-                JsonObject nested_nested_firstFlights = nested_firstFlights.get(0).getAsJsonObject();
 
-                //This puts us IN the departure airport field
-                JsonObject leave_airport = nested_nested_firstFlights.getAsJsonObject("departure_airport");
-                String leave_airportName = leave_airport.has("name") ? leave_airport.get("name").getAsString() : "N/A";
-                String leave_airportCode = leave_airport.has("id") ? leave_airport.get("id").getAsString() : "N/A";
-                String leave_departureTime = leave_airport.has("time") ? leave_airport.get("time").getAsString() : "N/A";
+                for (int j = 0; j < nested_firstFlights.size() -1; j++) {
+                    //This puts us IN the flights array - really object {}
+                    JsonObject nested_nested_firstFlights = nested_firstFlights.get(j).getAsJsonObject();
 
-                //This puts us In the arrival airport field
-                JsonObject arrive_airport = nested_nested_firstFlights.getAsJsonObject("arrival_airport");
-                String arrive_airportName = arrive_airport.has("name") ? arrive_airport.get("name").getAsString() : "N/A";
-                String arrive_airportCode = arrive_airport.has("id") ? arrive_airport.get("id").getAsString() : "N/A";
-                String arrive_departureTime = arrive_airport.has("time") ? arrive_airport.get("time").getAsString() : "N/A";
+                    //This puts us In the departure airport field
+                String departure_details = flight_details("departure_airport", nested_nested_firstFlights);
+                all_flight_data.put("departure_details", departure_details);
 
-                Integer duration = nested_nested_firstFlights.has("duration") ? nested_nested_firstFlights.get("duration").getAsInt() : 0;
+                    //This puts us In the arrival airport field
+                String arrival_details = flight_details("arrival_airport", nested_nested_firstFlights);
+                all_flight_data.put("arrival_details", departure_details);
+
+                String duration = nested_nested_firstFlights.has("duration") ? nested_nested_firstFlights.get("duration").getAsString() : "";
                 String airline = nested_nested_firstFlights.has("airline") ? nested_nested_firstFlights.get("airline").getAsString() : "N/A";
                 String travel_class = nested_nested_firstFlights.has("travel_class") ? nested_nested_firstFlights.get("travel_class").getAsString() : "N/A";
                 String flight_number = nested_nested_firstFlights.has("flight_number") ? nested_nested_firstFlights.get("flight_number").getAsString() : "N/A";
-                Boolean flight_overnight = nested_nested_firstFlights.has("overnight") ? nested_nested_firstFlights.get("overnight").getAsBoolean() : false;
-                Integer price = firstFlight.has("price") ? firstFlight.get("price").getAsInt() : 0;
+                boolean flight_overnight = nested_nested_firstFlights.has("overnight") && nested_nested_firstFlights.get("overnight").getAsBoolean();
 
-                Integer layover_duration = 0;
-                String layover_name = "";
-                String layover_id = "";
-                Boolean layover_overnight = false;
+                all_flight_data.put("duration", duration);
+                all_flight_data.put("airline", airline);
+                all_flight_data.put("travel_class", travel_class);
+                all_flight_data.put("flight_number", flight_number);
+                if (flight_overnight) { all_flight_data.put("flight overnight", String.valueOf(flight_overnight)); }
 
-
-                //This puts us IN the layover array
-                if (!nested_firstFlights.isJsonNull()) {
-                    JsonObject layovers = nested_firstFlights.get(1).getAsJsonObject();
-                    layover_duration = layovers.has("duration") ? layovers.get("duration").getAsInt() : 0;
-                    layover_name = layovers.has("name") ? layovers.get("name").getAsString() : "N/A";
-                    layover_id = layovers.has("id") ? layovers.get("id").getAsString() : "N/A";
-                    layover_overnight = nested_nested_firstFlights.has("overnight") ? layovers.get("overnight").getAsBoolean() : false;
                 }
 
+                JsonArray layovers = firstFlight.getAsJsonArray("layovers");
+                //This puts us IN the layover array
+                if (!layovers.isJsonNull()) {
+                    for (int j = 0; j < layovers.size() -1; j++) {
+                        JsonObject items = layovers.get(j).getAsJsonObject();
+                        int layover_duration = items.has("duration") ? items.get("duration").getAsInt() : 0;
+                        String layover_name = items.has("name") ? items.get("name").getAsString() : "N/A";
+                        String layover_id = items.has("id") ? items.get("id").getAsString() : "N/A";
+                        boolean layover_overnight = items.has("overnight") && items.get("overnight").getAsBoolean();
+                        String layover_details =+ layover_duration + " " + layover_name + " " + layover_id + " " + layover_overnight;
+                        all_flight_data.put("layover_details", layover_details);
+                    }
+                }
 
+                int price = firstFlight.has("price") ? firstFlight.get("price").getAsInt() : 0;
+                int total_duration = firstFlight.has("total_duration") ? firstFlight.get("total_duration").getAsInt() : 0;
+                all_flight_data.put("price", String.valueOf(price));
+                all_flight_data.put("total_duration", String.valueOf(total_duration));
 
-                //test - use this to check if the data retrieved is right
-                //System.out.println("departure airport "+ leave_airportName + leave_airportCode+ leave_departureTime +
-                //        "\n arrival airport"+arrive_airportName+ arrive_airportCode+ arrive_departureTime+
-                //        "\n duration "+ duration+ " airline "+ airline+ " travel class -end\n");
+                String departure_token = firstFlight.has("departure_token") ? firstFlight.get("departure_token").getAsString() : "";
 
-                //test - use this to print the original nested JSON elements given by the AI
-                //Gson gson = new GsonBuilder().setPrettyPrinting().create();
-                //System.out.println(gson.toJson(bestFlights));
-
-                FlightQueury temp_flight_data = new FlightQueury
-                        ( leave_airportName, leave_airportCode, leave_departureTime, arrive_airportName,
-                                arrive_airportCode, arrive_departureTime, duration, airline, travel_class, flight_number, flight_overnight, price,
-                                layover_duration, layover_name, layover_id, layover_overnight);
-
-
-                //Create a dynamic "name" string for this specific instance
-                String dynamicReferenceName = "flight_data_" + i;
-
-                all_flight_data.put(dynamicReferenceName, temp_flight_data);
-            }
-            //gets the info for the flights and prints to the terminal
-            for (Map.Entry<String, FlightQueury> entry : all_flight_data.entrySet()) {
-                FlightQueury flight = entry.setValue(entry.getValue());
-                System.out.print ("\n |departure airport name: " + flight.leave_airportName + " | duration: " +
-                        flight.duration + "mins"+ " | arrival airport name: " + flight.arrive_airportName + " | flight layover name: " +
-                        flight.layover_name + " overnight layover?: " + flight.flight_overnight +
-                        " | price: $" + flight.price + "USD" + " | airline: " + flight.airline + "|");
-            }
+                //all_flight_data.put(dynamicReferenceName, temp_flight_data);
 
             return all_flight_data;
         }
 
+        public static String flight_details (String details, JsonObject flight_object) {
+
+            JsonObject airport_temp = flight_object.getAsJsonObject(details);
+            String airportName = airport_temp.has("name") ? airport_temp.get("name").getAsString() : "N/A";
+            String airportCode = airport_temp.has("id") ? airport_temp.get("id").getAsString() : "N/A";
+            String time = airport_temp.has("time") ? airport_temp.get("time").getAsString() : "N/A";
+
+            return "|\n" + details + " airport name " + airportName + " arrival code " + airportCode + " time " + time + " |";
+        }
         /**
          * finds the closest airport based on the given lat and long
          * @param latitude given latitude
