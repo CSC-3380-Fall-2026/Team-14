@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set; 
+import java.util.Set;
 
 import java.io.IOException;
 import java.util.Random;
@@ -21,12 +21,14 @@ import java.net.http.HttpResponse;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.springframework.stereotype.Service;
 
 import org.GeauxTravelProject.service.TripPreferences;
-import java.math.BigDecimal; 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 // Randomized itinerary: restaurant, activity, and hotel
 @Service
@@ -35,8 +37,14 @@ public class PlacesQuery {
     private static final int RADIUS_METERS = 10000; // searches around/within 10000 meters
     private static final int LIMIT = 100; // up to 100 places
     private static final int MAX_TRIP_DAYS = 30; // can't go past 30 trip days
+    private static final BigDecimal HOTEL_SHARE = new BigDecimal("0.40");
+    private static final BigDecimal LOW_HOTEL_BUDGET = new BigDecimal("100"); // selects affordable hotel
+    private static final BigDecimal LOW_MEAL_BUDGET = new BigDecimal("15"); // selects afforable food places
+    private static final BigDecimal LOW_ACTIVITY_BUDGET = new BigDecimal("20"); // selects afforable activities
+    private static final BigDecimal FOOD_SHARE_OVERNIGHT = new BigDecimal("0.35");
+    private static final BigDecimal FOOD_SHARE_DAY_TRIP = new BigDecimal("0.60");
     private static final int RESTAURANTS_PER_DAY = 3; // breakfast, lunch, and dinner suggestions
-    private static final int ACTIVITIES_PER_DAY = 2; // up to 2 activities a day 
+    private static final int ACTIVITIES_PER_DAY = 2; // up to 2 activities a day
 
     private static final String[] MEAL_TYPES = {
         "Breakfast", "Lunch", "Dinner"
@@ -102,7 +110,7 @@ public class PlacesQuery {
         JsonObject searchResult = // reads my reply
                 JsonParser.parseString(response.body()).getAsJsonObject();
                 JsonArray features = searchResult.getAsJsonArray("features");
-    
+
                 return features;
     }
 
@@ -110,21 +118,21 @@ public class PlacesQuery {
     private static JsonArray fetchPlacesSafely(String category, double latitude, double longitude, String apiKey) {
         try {
             JsonArray places = fetchPlaces( category, latitude, longitude, apiKey);
-            
+
             return places != null ? places : new JsonArray();
-            
+
         } catch (IOException e) {
             System.out.println("Error fetching " + category + ": " + e.getMessage());
-            
+
             return new JsonArray();
-            
+
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            
+
             throw new IllegalStateException("Interrupted while fetching " + category, e);
         }
     }
-    
+
     // Returns the place's name, or null if it doesn't have one
     public static String getPlaceName(JsonObject place) { // defines the method named getPlaceName
         if (place == null
@@ -190,14 +198,14 @@ public class PlacesQuery {
             return new ArrayList<>();
         }
 
-        // get places that haven't been picked yet 
+        // get places that haven't been picked yet
         for (int i = 0; i < places.size(); i++) {
             String name = getPlaceName(places.get(i).getAsJsonObject());
-            
+
             if (name != null && !name.isBlank()
                 && !used.contains(name) && seen.add(name)) {
             available.add(name);
-    
+
             }
         }
 
@@ -399,7 +407,46 @@ public class PlacesQuery {
         }
 
         return filtered;
-    }   
+    }
+
+    // finds potentially affordable activities
+    public static JsonArray filterAffordableActivities(JsonArray activities) {
+        JsonArray affordable = new JsonArray();
+
+        if (activities == null) {
+            return affordable;
+        }
+
+        for (JsonElement element : activities) {
+            if (!element.isJsonObject()) continue;
+
+            JsonObject place = element.getAsJsonObject();
+
+            if (!place.has("properties")
+                    || !place.get("properties").isJsonObject()) continue;
+
+            JsonObject properties = place.getAsJsonObject("properties");
+
+            if (!properties.has("categories")
+                        || !properties.get("categories").isJsonArray()) continue;
+
+            for (JsonElement category : properties.getAsJsonArray("categories")) {
+                if (!category.isJsonPrimitive()
+                     || !category.getAsJsonPrimitive().isString()) continue;
+
+                String type = category.getAsString();
+
+                if (type.startsWith("leisure.park")
+                        || type.contains("monument")
+                        || type.contains("memorial")) {
+                    affordable.add(place);
+                    break;
+                }
+            }
+        }
+
+            return affordable;
+        }
 
     // sets the number of activities based on daily pace
     public static int getActivityCount(String pace) {
@@ -421,7 +468,7 @@ public class PlacesQuery {
     // sets activity times based on daily pace
     public static List<LocalDateTime> getActivityTimes(LocalDate date, int activityCount) {
         List<LocalDateTime> times = new ArrayList<>();
-        
+
         if (activityCount == 1) {
             times.add(date.atTime(14, 0));
         } else {
@@ -434,8 +481,107 @@ public class PlacesQuery {
         }
 
         return times;
-    }   
-    
+    }
+
+    // checks if a spending limit falls within the threshold
+    private static boolean isLowBudget(JsonObject budget, String budgetKey, BigDecimal threshold) {
+        if (budget == null
+                || !budget.has(budgetKey)
+                || budget.get(budgetKey).isJsonNull()) {
+                return false;
+            }
+
+        return budget.get(budgetKey)
+                .getAsBigDecimal()
+                .compareTo(threshold) <= 0;
+    }
+
+    // calculates the trip budget
+    public static JsonObject buildBudget(TripPreferences preferences, long tripDays) {
+
+        if (preferences == null || tripDays <= 0
+                || preferences.getBudgetPerTraveler() == null
+                || preferences.getBudgetPerTraveler().signum() <= 0
+                || preferences.getTravelers() == null
+                || preferences.getTravelers() <= 0) {
+            throw new IllegalArgumentException("Invalid budget preferences");
+        }
+
+        int travelers = preferences.getTravelers();
+        long nights = tripDays - 1;
+
+        BigDecimal totalBudget = preferences.getBudgetPerTraveler()
+                .multiply(BigDecimal.valueOf(travelers))
+                .setScale(2, RoundingMode.HALF_UP);
+
+        // divides the budget
+        BigDecimal hotelBudget = nights > 0
+                ? totalBudget.multiply(HOTEL_SHARE)
+                    .setScale(2, RoundingMode.DOWN)
+                : BigDecimal.ZERO;
+
+        BigDecimal foodBudget = totalBudget.multiply(
+                nights > 0 ? FOOD_SHARE_OVERNIGHT : FOOD_SHARE_DAY_TRIP)
+                .setScale(2, RoundingMode.DOWN);
+
+        BigDecimal activityBudget = totalBudget
+                .subtract(hotelBudget)
+                .subtract(foodBudget);
+
+        // calculates daily spending limits
+        BigDecimal dailyBudget = totalBudget.divide(
+                BigDecimal.valueOf(tripDays), 2, RoundingMode.DOWN);
+
+        BigDecimal nightlyHotelBudget = nights > 0
+                ? hotelBudget.divide(
+                    BigDecimal.valueOf(nights), 2, RoundingMode.DOWN)
+                : BigDecimal.ZERO;
+
+        BigDecimal dailyFoodBudget = foodBudget.divide(
+                BigDecimal.valueOf(tripDays), 2, RoundingMode.DOWN);
+
+        BigDecimal mealBudgetPerTraveler = foodBudget.divide(
+                BigDecimal.valueOf(tripDays * travelers * 3L),
+                2, RoundingMode.DOWN);
+
+        BigDecimal dailyActivityBudget = activityBudget.divide(
+                BigDecimal.valueOf(tripDays), 2, RoundingMode.DOWN);
+
+        // adjusts the budget based on daily pace
+        int activitiesPerDay = getActivityCount(preferences.getPace());
+
+        BigDecimal activityBudgetPerTraveler = activitiesPerDay > 0
+                ? activityBudget.divide(
+                    BigDecimal.valueOf(tripDays * travelers * activitiesPerDay),
+                    2, RoundingMode.DOWN)
+                : BigDecimal.ZERO;
+
+        // stores the budget breakdown
+        JsonObject budget = new JsonObject();
+
+        budget.addProperty("totalBudget", totalBudget);
+        budget.addProperty("hotelBudget", hotelBudget);
+        budget.addProperty("foodBudget", foodBudget);
+        budget.addProperty("activityBudget", activityBudget);
+        budget.addProperty("currency", preferences.getCurrency());
+
+        budget.addProperty("travelers", travelers);
+        budget.addProperty("tripDays", tripDays);
+        budget.addProperty("nights", nights);
+        budget.addProperty("dailyBudget", dailyBudget);
+        budget.addProperty("nightlyHotelBudget", nightlyHotelBudget);
+        budget.addProperty("dailyFoodBudget", dailyFoodBudget);
+        budget.addProperty("mealBudgetPerTraveler", mealBudgetPerTraveler);
+        budget.addProperty("dailyActivityBudget", dailyActivityBudget);
+        budget.addProperty("activityBudgetPerTraveler", activityBudgetPerTraveler);
+
+        // explains the budget limitations
+        budget.addProperty("pricingStatus", "Estimated spending limits");
+        budget.addProperty("pricingNote", "Recommendations use affordability categories, not verified prices. " + "Hotel budget is for the group. " + "Flights and transportation are not included.");
+
+        return budget;
+    }
+
     // generates an itinerary using the default settings
     public static JsonObject generateDailyItinerary(double latitude, double longitude, LocalDate startDate, LocalDate endDate) {
 
@@ -443,27 +589,36 @@ public class PlacesQuery {
         }
 
     // generates an itinerary using the user's preferences
-    public static JsonObject generateDailyItinerary(double latitude,double longitude, LocalDate startDate, LocalDate endDate, TripPreferences preferences) {    
+    public static JsonObject generateDailyItinerary(double latitude,double longitude, LocalDate startDate, LocalDate endDate, TripPreferences preferences) {
         if (startDate == null || endDate == null || endDate.isBefore(startDate)) { // checks if the dates are valid
             throw new IllegalArgumentException("Invalid trip dates");
         }
 
         long tripDays = java.time.temporal.ChronoUnit.DAYS.between(startDate, endDate) + 1; // counts how many days the trip is
-       
+
         // stops trips longer than 30 days
-        if (tripDays > MAX_TRIP_DAYS) {  
+        if (tripDays > MAX_TRIP_DAYS) {
             throw new IllegalArgumentException("Trip cannot exceed 30 days");
         }
         // gets my Geoapify API key
-        String apiKey = System.getenv("GEOAPIFY_API_KEY"); 
-    
+        String apiKey = System.getenv("GEOAPIFY_API_KEY");
+
         // checks if the API key is missing
-        if (apiKey == null || apiKey.isBlank()) {  
+        if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalStateException("Missing Geoapify API key");
         }
         // stores the itinerary and each day
-        JsonObject itinerary = new JsonObject(); 
+        JsonObject itinerary = new JsonObject();
         JsonArray days = new JsonArray();
+
+        // calculates the budget before selecting places
+        JsonObject budget = null;
+
+        if (preferences != null
+             && preferences.getBudgetPerTraveler() != null) {
+            budget = buildBudget(preferences, tripDays);
+            itinerary.add("budget", budget);
+        }
 
         // gets the weather forecast
         List<DailyForecast> forecast = new ArrayList<>();
@@ -474,53 +629,53 @@ public class PlacesQuery {
             System.out.println("Weather unavailable: " + e.getMessage());
         }
 
-       // finds places for each meal and activities
+        // finds breakfast places
         JsonArray breakfastPlaces = fetchPlacesSafely("catering.cafe", latitude, longitude, apiKey);
-        JsonArray restaurants = fetchPlacesSafely("catering.restaurant", latitude, longitude, apiKey);
-        JsonArray activities = fetchPlacesSafely("tourism.attraction,entertainment.museum,entertainment,leisure.park,catering.restaurant", latitude, longitude, apiKey);
 
-        // gets hotels near the travel destination
-        JsonArray hotels = fetchPlacesSafely("accommodation.hotel", latitude, longitude, apiKey);
+        // checks the meal budget per traveler
+        boolean lowMealBudget = isLowBudget(budget, "mealBudgetPerTraveler", LOW_MEAL_BUDGET);
 
-        // selects one hotel for the entire trip
-        List<String> selectedHotels = getRandomNames(hotels, 1, new HashSet<>());
+        // finds restaurants based on the budget
+        JsonArray restaurants = fetchPlacesSafely(lowMealBudget ? "catering.fast_food" : "catering.restaurant",latitude, longitude, apiKey);
 
-        // adds the selected hotel to the itinerary
-        itinerary.addProperty( "hotel", getNameAt(selectedHotels, 0));
-        
-        // calculates the total trip budget
-        if (preferences != null
-            && preferences.getBudgetPerTraveler() != null
-            && preferences.getTravelers() != null
-            && preferences.getTravelers() > 0) {
+        // falls back to regular restaurants
+        if (lowMealBudget && restaurants.isEmpty()) {
+            restaurants = fetchPlacesSafely("catering.restaurant",latitude, longitude, apiKey);
+        }
 
-        BigDecimal totalBudget = preferences.getBudgetPerTraveler()
-                .multiply(BigDecimal.valueOf(preferences.getTravelers()));
+        // finds activities
+        JsonArray activities = fetchPlacesSafely("tourism.attraction,entertainment.museum,entertainment,leisure.park,catering.restaurant",latitude, longitude, apiKey);
 
-        // divides the budget between hotels, food, and activities
-        BigDecimal hotelBudget = totalBudget.multiply(
-                new BigDecimal("0.40"));
+        // only recommends hotels for overnight trips
+        if (tripDays > 1) {
+            // checks the nightly hotel budget
+                boolean lowHotelBudget = isLowBudget(budget, "nightlyHotelBudget", LOW_HOTEL_BUDGET);
 
-        BigDecimal foodBudget = totalBudget.multiply(
-                new BigDecimal("0.35"));
+                String hotel = null;
 
-        BigDecimal activityBudget = totalBudget
-                .subtract(hotelBudget)
-                .subtract(foodBudget);
+                // prioritizes affordable accommodations
+                if (lowHotelBudget) {
+                    JsonArray affordableHotels = fetchPlacesSafely("accommodation.motel,accommodation.hostel",latitude, longitude, apiKey);
 
-        JsonObject budget = new JsonObject();
+                        hotel = getNameAt(getRandomNames(affordableHotels, 1, new HashSet<>()), 0);
+                }
 
-        budget.addProperty("totalBudget", totalBudget);
-        budget.addProperty("hotelBudget", hotelBudget);
-        budget.addProperty("foodBudget", foodBudget);
-        budget.addProperty("activityBudget", activityBudget);
-        budget.addProperty("currency", preferences.getCurrency());
+                 // uses regular hotels as a fallback
+                if (hotel == null) {
+                    JsonArray hotels = fetchPlacesSafely("accommodation.hotel",latitude, longitude, apiKey);
 
-        // adds the budget breakdown to the itinerary
-        itinerary.add("budget", budget);
-    }
+                    hotel = getNameAt(getRandomNames(hotels, 1, new HashSet<>()), 0);
+                }
 
-        // Filter breakfast candidates before generating the itinerary
+                itinerary.addProperty("hotel", hotel);
+                itinerary.addProperty("hotelStatus",hotel != null ? "ok" : "unavailable");
+
+                } else {
+                    itinerary.addProperty("hotel", (String) null);
+                    itinerary.addProperty("hotelStatus", "not_needed");
+                }
+
+        // filter breakfast candidates before generating the itinerary
         JsonArray breakfastPool = new JsonArray();
 
         for (JsonElement element : breakfastPlaces) {
@@ -538,16 +693,16 @@ public class PlacesQuery {
         // keeps track of places already picked
         Set<String> usedRestaurants = new HashSet<>();
         Set<String> usedActivities = new HashSet<>();
-        
+
         // goes through each day of the trip
         for (LocalDate date = startDate;
             !date.isAfter(endDate);
             date = date.plusDays(1)) {
-                
+
             JsonObject day = new JsonObject();
             day.addProperty("date", date.toString());
 
-        
+
         // sets meal times
         LocalDateTime breakfastTime = date.atTime(9, 0);
         LocalDateTime lunchTime = date.atTime(12, 30);
@@ -569,7 +724,7 @@ public class PlacesQuery {
         food.addProperty("Breakfast", getNameAt(breakfast, 0));
         food.addProperty("Lunch", getNameAt(lunch, 0));
         food.addProperty("Dinner", getNameAt(dinner, 0));
-       
+
         day.add("restaurants", food);
 
         // finds the weather for this date
@@ -590,7 +745,7 @@ public class PlacesQuery {
             day.addProperty("weatherCondition", dailyWeather.getCondition());
         }
 
-        
+
         // filters activities based on weather
         JsonArray weatherActivities = filterActivitiesByWeather(activities, dailyWeather);
 
@@ -610,11 +765,23 @@ public class PlacesQuery {
 
         JsonArray dailyActivities = new JsonArray();
 
+        // checks the activity budget
+        boolean lowActivityBudget = isLowBudget(budget, "activityBudgetPerTraveler", LOW_ACTIVITY_BUDGET);
+
         // picks an activity for each scheduled time
         for (LocalDateTime activityTime : activityTimes) {
             JsonArray openActivities = filterByOpeningHours(suitableActivities, activityTime);
 
-        List<String> selected = getRandomNames(openActivities, 1, usedActivities);
+            JsonArray preferred = lowActivityBudget
+                    ? filterAffordableActivities(openActivities)
+                    : openActivities;
+
+            List<String> selected = getRandomNames(preferred, 1, usedActivities);
+
+            // falls back to other activities if needed
+            if (selected.isEmpty() && lowActivityBudget) {
+                selected = getRandomNames(openActivities, 1, usedActivities);
+            }
 
         if (!selected.isEmpty()) {
             JsonObject activity = new JsonObject();
@@ -630,7 +797,7 @@ public class PlacesQuery {
         // warns when no suitable activities are found
         if (dailyActivities.size() == 0) {
             day.addProperty("activityWarning", "No suitable unused activities found for this day.");
-        }     
+        }
         days.add(day);
     }
 
@@ -761,9 +928,9 @@ public class PlacesQuery {
 
         return available;
     }
-    
+
     // checks basic opening hours for a planned visit, complex schedules return UNKNOWN instead of guessing.
-    public static OpeningStatus evaluateOpeningHours(String hours, LocalDateTime visitTime) {           
+    public static OpeningStatus evaluateOpeningHours(String hours, LocalDateTime visitTime) {
             if (hours == null || visitTime == null || hours.isBlank())
                 return OpeningStatus.UNKNOWN;
 
@@ -772,7 +939,7 @@ public class PlacesQuery {
 
     // supports one weekday or a weekday range.
             Matcher match = Pattern.compile("(Mo|Tu|We|Th|Fr|Sa|Su)(?:-(Mo|Tu|We|Th|Fr|Sa|Su))?\\s+(\\d{2}:\\d{2})-(\\d{2}:\\d{2})").matcher(hours.trim());
-            
+
             if (!match.matches())
                 return OpeningStatus.UNKNOWN;
 
