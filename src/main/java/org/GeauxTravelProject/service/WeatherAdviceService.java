@@ -34,7 +34,7 @@ public class WeatherAdviceService {
         if (condition.contains("rain")
             || condition.contains("drizzle")
             || condition.contains("showers")) {
-                return "Rain is expected. Bring an umbrella and consider indoor activities such as musuems or restaurants.";
+                return "Rain is expected. Bring an umbrella and consider indoor activities such as museums or restaurants.";
 
             }
 
