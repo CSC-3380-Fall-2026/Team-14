@@ -6,8 +6,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import serpapi.SerpApi;
 import serpapi.SerpApiException;
-
-import java.security.PublicKey;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -15,6 +13,8 @@ import org.springframework.stereotype.Service;
 
     @Service
     public class FlightAPI {
+
+        private static final String API_KEY = System.getenv("SERPAPI_KEY");
 
         public final class TripHolder {
             private static final ThreadLocal<String> AIRPORT = new ThreadLocal<>();
@@ -34,6 +34,10 @@ import org.springframework.stereotype.Service;
             }
         }
 
+        //returns api key
+        public static String  APIKey() {
+            return "api_key";
+        }
 
         /**
          * Generates a JsonObject of different outbound and return dates with different prices
@@ -46,6 +50,7 @@ import org.springframework.stereotype.Service;
             departure_airport = departure_airport.toUpperCase();
 
             Map<String, String> auth = new HashMap<>();
+            auth.put("api_key", API_KEY);
             auth.put("api_key", "api_key");
             auth.put("engine", "google_flights_calendar");
 
@@ -75,6 +80,25 @@ import org.springframework.stereotype.Service;
         }
 
 
+        public static Map<String, String> generateFlight(String departure_airport, String outbound_date, String return_date) {
+
+            String destination_airport = TripHolder.getAirport();
+            departure_airport = departure_airport.toUpperCase();
+
+            Map<String, String> outboundMap = processFlightINFO(departure_airport, outbound_date, return_date, null);
+            String departure_token = outboundMap.get("departure_token");
+
+            Map<String, String> returnMap = processFlightINFO(departure_airport, outbound_date, return_date, departure_token);
+
+            System.out.println(outboundMap);
+            System.out.println(returnMap);
+            Map<String, String> allFlightData = new HashMap<>();
+            outboundMap.forEach((key, value) -> allFlightData.put("outbound_" + key, value));
+            returnMap.forEach((key, value) -> allFlightData.put("return_" + key, value));
+
+            return allFlightData;
+        }
+
         /**
              * Generates about 3-4 separate flight info using the given parameters. It loops through all the different flight
              * objects saves it to a reference of 'FlightQueury', which is then stored in a map. Must use a key to access
@@ -83,23 +107,29 @@ import org.springframework.stereotype.Service;
              * @param departure_airport, type, outbound_date, return_date
              * @return all_flight_data
              */
-        public static Map<String, String> generateFlight(String departure_airport, String outbound_date, String return_date)  {
+        public static Map<String, String> processFlightINFO(String departure_airport, String outbound_date, String return_date, String departureToken)  {
             String destination_airport = TripHolder.getAirport();
             departure_airport = departure_airport.toUpperCase();
 
-            Map<String, String> all_flight_data = new HashMap<>();
+            Map<String, String> flight_data = new HashMap<>();
 
             //API stuff - feeding it the parameters
             Map<String, String> auth = new HashMap<>();
-            auth.put("api_key", "api_key");
+            auth.put("api_key", API_KEY);
             SerpApi client = new SerpApi(auth);
             Map<String, String> params = new HashMap<>();
             params.put("engine", "google_flights");
-            params.put("departure_id", destination_airport);
-            params.put("arrival_id", departure_airport);
+            params.put("departure_id", departure_airport);
+            params.put("arrival_id", "BTR");//change back to destination_airport
             params.put("type", "1");
+            params.put("currency", "USD");
             params.put("outbound_date", outbound_date);
+            params.put("hl", "en");
             params.put("return_date", return_date);
+
+            if (departureToken != null && !departureToken.isBlank()) {
+                params.put("departure_token", departureToken);
+            }
 
             JsonObject data = null;
             try {
@@ -108,7 +138,12 @@ import org.springframework.stereotype.Service;
                 throw new RuntimeException(e);
             }
 
-            System.out.println("Flight info used to generate flight\n" +destination_airport+ departure_airport+ outbound_date+ return_date);
+            if (departureToken != null) {
+                //Gson gson = new GsonBuilder().setPrettyPrinting().create();
+                //System.out.println(gson.toJson(data));
+            }
+
+            System.out.println("\nFlight info used to generate flight\n" +destination_airport+ " "+departure_airport+ " "+outbound_date+ " "+return_date);
 
             JsonArray bestFlights = data.getAsJsonArray("best_flights");
             JsonArray otherFlights = data.getAsJsonArray("other_flights");
@@ -116,79 +151,80 @@ import org.springframework.stereotype.Service;
             //chooses Array best_flights unless empty, then chooses Array other_flights
             JsonArray flights = (bestFlights != null && !bestFlights.isEmpty()) ? bestFlights : otherFlights;
 
-            //continually loops through every generated flight data from the API and saves it to an instance of FlightQueury
-            //If the value retrieved is null then it fills it with placeholders
+            //GOOD - this returns the FIRST flight: info {}
+            int count = flights.size();//idk
+            JsonObject firstFlight = flights.get(0).getAsJsonObject();
 
-                //GOOD - this returns the FIRST flight: info
-                JsonObject firstFlight = flights.get(1).getAsJsonObject();
-
-                //This puts us at the flights array []
-                JsonArray nested_firstFlights = firstFlight.getAsJsonArray("flights");
-                Gson gson = new GsonBuilder().setPrettyPrinting().create();
-                System.out.println(gson.toJson(firstFlight));
+            //This puts us at the flights array []
+            JsonArray nested_firstFlights = firstFlight.getAsJsonArray("flights");
+            //Gson gson = new GsonBuilder().setPrettyPrinting().create();
+            //System.out.println(gson.toJson(firstFlight));
 
 
-                for (int j = 0; j < nested_firstFlights.size() -1; j++) {
+                for (int j = 0; j < nested_firstFlights.size(); j++) {
                     //This puts us IN the flights array - really object {}
                     JsonObject nested_nested_firstFlights = nested_firstFlights.get(j).getAsJsonObject();
 
                     //This puts us In the departure airport field
-                String departure_details = flight_details("departure_airport", nested_nested_firstFlights);
-                all_flight_data.put("departure_details", departure_details);
+                    String departure_details = flight_details("departure_airport", nested_nested_firstFlights);
+                    String departure = "departure_details" + j;
+                    flight_data.put(departure, departure_details);
 
                     //This puts us In the arrival airport field
-                String arrival_details = flight_details("arrival_airport", nested_nested_firstFlights);
-                all_flight_data.put("arrival_details", departure_details);
+                    String arrival_details = flight_details("arrival_airport", nested_nested_firstFlights);
+                    String arrival =  "arrival_details" + j;
+                    flight_data.put(arrival, arrival_details);
 
-                String duration = nested_nested_firstFlights.has("duration") ? nested_nested_firstFlights.get("duration").getAsString() : "";
-                String airline = nested_nested_firstFlights.has("airline") ? nested_nested_firstFlights.get("airline").getAsString() : "N/A";
-                String travel_class = nested_nested_firstFlights.has("travel_class") ? nested_nested_firstFlights.get("travel_class").getAsString() : "N/A";
-                String flight_number = nested_nested_firstFlights.has("flight_number") ? nested_nested_firstFlights.get("flight_number").getAsString() : "N/A";
-                boolean flight_overnight = nested_nested_firstFlights.has("overnight") && nested_nested_firstFlights.get("overnight").getAsBoolean();
+                    String duration = nested_nested_firstFlights.has("duration") ? nested_nested_firstFlights.get("duration").getAsString() : "";
+                    String airline = nested_nested_firstFlights.has("airline") ? nested_nested_firstFlights.get("airline").getAsString() : "N/A";
+                    String travel_class = nested_nested_firstFlights.has("travel_class") ? nested_nested_firstFlights.get("travel_class").getAsString() : "N/A";
+                    String flight_number = nested_nested_firstFlights.has("flight_number") ? nested_nested_firstFlights.get("flight_number").getAsString() : "N/A";
+                    boolean flight_overnight = nested_nested_firstFlights.has("overnight") && nested_nested_firstFlights.get("overnight").getAsBoolean();
 
-                all_flight_data.put("duration", duration);
-                all_flight_data.put("airline", airline);
-                all_flight_data.put("travel_class", travel_class);
-                all_flight_data.put("flight_number", flight_number);
-                if (flight_overnight) { all_flight_data.put("flight overnight", String.valueOf(flight_overnight)); }
+                    flight_data.put("duration" + j, duration);
+                    flight_data.put("airline"+ j, airline);
+                    flight_data.put("travel_class" +j, travel_class);
+                    flight_data.put("flight_number" +j, flight_number);
+                    if (flight_overnight) { flight_data.put("flight overnight" +j, String.valueOf(flight_overnight)); }
 
                 }
 
                 JsonArray layovers = firstFlight.getAsJsonArray("layovers");
                 //This puts us IN the layover array
                 if (!layovers.isJsonNull()) {
-                    for (int j = 0; j < layovers.size() -1; j++) {
+                    for (int j = 0; j < layovers.size(); j++) {
                         JsonObject items = layovers.get(j).getAsJsonObject();
                         int layover_duration = items.has("duration") ? items.get("duration").getAsInt() : 0;
                         String layover_name = items.has("name") ? items.get("name").getAsString() : "N/A";
                         String layover_id = items.has("id") ? items.get("id").getAsString() : "N/A";
                         boolean layover_overnight = items.has("overnight") && items.get("overnight").getAsBoolean();
-                        String layover_details =+ layover_duration + " " + layover_name + " " + layover_id + " " + layover_overnight;
-                        all_flight_data.put("layover_details", layover_details);
+                        String layover_details = "layover duration " +layover_duration + ", layover airport " + layover_name + ", airport code " + layover_id + ", overnight?"+ layover_overnight ;
+                        flight_data.put("layover_details" +j, layover_details);
                     }
                 }
 
                 int price = firstFlight.has("price") ? firstFlight.get("price").getAsInt() : 0;
                 int total_duration = firstFlight.has("total_duration") ? firstFlight.get("total_duration").getAsInt() : 0;
-                all_flight_data.put("price", String.valueOf(price));
-                all_flight_data.put("total_duration", String.valueOf(total_duration));
+                flight_data.put("price", String.valueOf(price));
+                flight_data.put("total_duration", String.valueOf(total_duration));
 
                 String departure_token = firstFlight.has("departure_token") ? firstFlight.get("departure_token").getAsString() : "";
+                flight_data.put("departure_token", departure_token);
 
-                //all_flight_data.put(dynamicReferenceName, temp_flight_data);
-
-            return all_flight_data;
+            return flight_data;
         }
 
-        public static String flight_details (String details, JsonObject flight_object) {
+        public static String flight_details(String details, JsonObject flight_object) {
 
             JsonObject airport_temp = flight_object.getAsJsonObject(details);
             String airportName = airport_temp.has("name") ? airport_temp.get("name").getAsString() : "N/A";
             String airportCode = airport_temp.has("id") ? airport_temp.get("id").getAsString() : "N/A";
             String time = airport_temp.has("time") ? airport_temp.get("time").getAsString() : "N/A";
 
-            return "|\n" + details + " airport name " + airportName + " arrival code " + airportCode + " time " + time + " |";
+            return "airport name " + airportName + ", arrival code " + airportCode + ", time " + time + " |";
         }
+
+
         /**
          * finds the closest airport based on the given lat and long
          * @param latitude given latitude
@@ -206,7 +242,7 @@ import org.springframework.stereotype.Service;
 
             while (zoom <= 50) {
                 Map<String, String> auth = new HashMap<>();
-                auth.put("api_key", "api_key");
+                auth.put("api_key", API_KEY);
                 auth.put("engine", "google_maps_autocomplete");
 
                 SerpApi client = new SerpApi(auth);
