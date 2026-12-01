@@ -58,6 +58,11 @@
 .itinerary-days { margin-top: 24px; }
 .activity-list { padding-left: 24px; line-height: 1.6; }
 .activity-list li + li { margin-top: 10px; }
+.itinerary-weather { padding: 16px 0; margin: 12px 0;}
+.itinerary-weather h3 { margin: 0 0 10px; font-size: 1.1rem; color: inherit;}
+.itinerary-weather-condition { font-size: 1rem; font-weight: 600; margin-bottom: 10px;}
+.itinerary-weather-details { display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 0.95rem;}
+.itinerary-weather-advice { padding-top: 12px; margin: 12px 0 0; line-height: 1.5;}
 .comparison-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0; }
 .comparison-controls label { font-weight: 600; }
 .comparison-controls select { width: auto; max-width: 100%; }
