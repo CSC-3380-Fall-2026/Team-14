@@ -34,11 +34,6 @@ import org.springframework.stereotype.Service;
             }
         }
 
-        //returns api key
-        public static String  APIKey() {
-            return "api_key";
-        }
-
         /**
          * Generates a JsonObject of different outbound and return dates with different prices
          * @param destination_airport closest airport generated from the lat and lngs given
@@ -51,7 +46,6 @@ import org.springframework.stereotype.Service;
 
             Map<String, String> auth = new HashMap<>();
             auth.put("api_key", API_KEY);
-            auth.put("api_key", "api_key");
             auth.put("engine", "google_flights_calendar");
 
             SerpApi client = new SerpApi(auth);
