@@ -560,31 +560,32 @@ public class PlacesQueryTest {
                 ""
         );
 
-        JsonObject itinerary = PlacesQuery.generateDailyItinerary(
-                LATITUDE, LONGITUDE, START_DATE, END_DATE, preferences
-        );
+        // calculates the budget without calling the api
+        JsonObject budget = PlacesQuery.buildBudget(preferences, 7);
 
-        JsonObject budget = itinerary.getAsJsonObject("budget");
-
-        // checks that budget information exists
         assertNotNull(budget);
 
-        // checks total budget and category allocations
-        assertEquals(1200,
-                budget.get("totalBudget").getAsInt());
+        // checks budget allocations
+        assertEquals(1200, budget.get("totalBudget").getAsInt());
+        assertEquals(480, budget.get("hotelBudget").getAsInt());
+        assertEquals(420, budget.get("foodBudget").getAsInt());
+        assertEquals(300, budget.get("activityBudget").getAsInt());
 
-        assertEquals(480,
-                budget.get("hotelBudget").getAsInt());
+        // checks trip duration and travelers
+        assertEquals(7, budget.get("tripDays").getAsInt());
+        assertEquals(6, budget.get("nights").getAsInt());
+        assertEquals(2, budget.get("travelers").getAsInt());
 
-        assertEquals(420,
-                budget.get("foodBudget").getAsInt());
+        // checks daily spending limits
+        assertEquals(80.00,
+                budget.get("nightlyHotelBudget").getAsDouble(), 0.001);
 
-        assertEquals(300,
-                budget.get("activityBudget").getAsInt());
+        assertEquals(10.00,
+                budget.get("mealBudgetPerTraveler").getAsDouble(), 0.001);
+
+        assertEquals(10.71,
+                budget.get("activityBudgetPerTraveler").getAsDouble(), 0.001);
 
         assertEquals("USD", budget.get("currency").getAsString());
-    }
-
-
-
+        }
 }

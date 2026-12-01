@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.time.LocalDate; 
 
 import static org.GeauxTravelProject.service.CheapestFlightDates.findCheapest;
 import static org.GeauxTravelProject.service.FlightAPI.findNearestAirport;
@@ -29,7 +30,7 @@ public class CoordinateGroupCall {
 
             collectedData.put("flight", FlightAPI.generateFlight("MSY", outbound, returnDate));//departure needs to be given by the user
             collectedData.put("weather", WeatherQuery.getWeatherForecast(lat, lng)); //add param for outbound,return date
-            collectedData.put("places", PlacesQuery.PlaceRandomizer(lat, lng)); //add param for outbound,return date
+            collectedData.put("places", PlacesQuery.generateDailyItinerary(lat, lng, LocalDate.parse(outbound),LocalDate.parse(returnDate)));
 
         });
 
