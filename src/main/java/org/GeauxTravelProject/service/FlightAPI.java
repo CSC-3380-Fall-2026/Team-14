@@ -29,7 +29,7 @@ import org.springframework.stereotype.Service;
             departure_airport = departure_airport.toUpperCase();
 
             Map<String, String> auth = new HashMap<>();
-            auth.put("api_key", "api_key");
+            auth.put("api_key", System.getenv("SERPAPI_API_KEY"));
             auth.put("engine", "google_flights_calendar");
 
             SerpApi client = new SerpApi(auth);
@@ -74,7 +74,7 @@ import org.springframework.stereotype.Service;
 
             //API stuff - feeding it the parameters
             Map<String, String> auth = new HashMap<>();
-            auth.put("api_key", "api_key");
+            auth.put("api_key", System.getenv("SERPAPI_API_KEY"));
             SerpApi client = new SerpApi(auth);
             Map<String, String> params = new HashMap<>();
             params.put("engine", "google_flights");
@@ -197,7 +197,7 @@ import org.springframework.stereotype.Service;
 
             while (zoom <= 50) {
                 Map<String, String> auth = new HashMap<>();
-                auth.put("api_key", "api_key");
+                auth.put("api_key", System.getenv("SERPAPI_API_KEY"));
                 auth.put("engine", "google_maps_autocomplete");
 
                 SerpApi client = new SerpApi(auth);
