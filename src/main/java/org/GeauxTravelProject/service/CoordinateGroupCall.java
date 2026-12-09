@@ -5,16 +5,14 @@ import com.google.gson.JsonObject;
 import org.springframework.stereotype.Service;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
-import java.time.LocalDate; 
+import java.time.LocalDate;
 
 import static org.GeauxTravelProject.service.CheapestFlightDates.findCheapest;
-import static org.GeauxTravelProject.service.FlightAPI.findNearestAirport;
 
 @Service
 public class CoordinateGroupCall {
 
-    public String gatherAllData(double lat, double lng) {
+    public String gatherAllData(double lat, double lng, String homeAirport) {
         Map<String, Object> collectedData = new HashMap<>();
 
         //Run all functions at the same time using the incoming lat/long
@@ -29,7 +27,7 @@ public class CoordinateGroupCall {
             String returnDate = String.valueOf(result.returnDate());
             String price = String.valueOf(result.price());
 
-            collectedData.put("flight", FlightAPI.generateFlight("MSY", outbound, returnDate));//departure needs to be given by the user
+            collectedData.put("flight", FlightAPI.generateFlight(homeAirport, outbound, returnDate));//departure needs to be given by the user
             collectedData.put("weather", WeatherQuery.getWeatherForecast(lat, lng)); //add param for outbound,return date
             collectedData.put("places", PlacesQuery.generateDailyItinerary(lat, lng, LocalDate.parse(outbound),LocalDate.parse(returnDate)));
 

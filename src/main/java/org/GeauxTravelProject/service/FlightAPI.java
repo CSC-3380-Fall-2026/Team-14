@@ -114,7 +114,7 @@ import org.springframework.stereotype.Service;
             Map<String, String> params = new HashMap<>();
             params.put("engine", "google_flights");
             params.put("departure_id", departure_airport);
-            params.put("arrival_id", "BTR");//change back to destination_airport
+            params.put("arrival_id", destination_airport);
             params.put("type", "1");
             params.put("currency", "USD");
             params.put("outbound_date", outbound_date);
@@ -154,7 +154,6 @@ import org.springframework.stereotype.Service;
             //Gson gson = new GsonBuilder().setPrettyPrinting().create();
             //System.out.println(gson.toJson(firstFlight));
 
-
                 for (int j = 0; j < nested_firstFlights.size(); j++) {
                     //This puts us IN the flights array - really object {}
                     JsonObject nested_nested_firstFlights = nested_firstFlights.get(j).getAsJsonObject();
@@ -185,7 +184,7 @@ import org.springframework.stereotype.Service;
 
                 JsonArray layovers = firstFlight.getAsJsonArray("layovers");
                 //This puts us IN the layover array
-                if (!layovers.isJsonNull()) {
+                if (layovers != null && !layovers.isEmpty()) {
                     for (int j = 0; j < layovers.size(); j++) {
                         JsonObject items = layovers.get(j).getAsJsonObject();
                         int layover_duration = items.has("duration") ? items.get("duration").getAsInt() : 0;
