@@ -5,16 +5,19 @@ import './MapPage.css'
 import type { Destination } from '../tripDraft'
 import DestinationSearch from './DestinationSearch'
 import { createMapReadiness } from '../mapReadiness'
+import {type ItineraryMapResponse } from '../itinerary'
 
 type MapStatus = 'loading' | 'ready' | 'error'
 
 type MapPageProps = {
   destination: Destination | null
   onDestinationChange: (destination: Destination | null) => void
-  homeAirport?: string
+  onItineraryLoaded: (data: ItineraryMapResponse) => void
 }
 
-export default function MapPage({ destination, onDestinationChange, homeAirport = '' }: MapPageProps) {
+
+export default function MapPage({ destination, onDestinationChange, onItineraryLoaded, homeAirport = '' }: MapPageProps) {
+  homeAirport?: string
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const markerRef = useRef<Marker | null>(null)
@@ -149,10 +152,13 @@ export default function MapPage({ destination, onDestinationChange, homeAirport 
         signal: request.signal,
       })
       if (!response.ok) throw new Error('Trip lookup failed')
-      await response.json()
+
+      const data: ItineraryMapResponse = await response.json();
+
       if (planRequest.current === request) {
+        onItineraryLoaded(data)
         setPlanStatus(null)
-        window.location.hash = '#/preferences'
+        window.location.hash = '#/itinerary'
       }
     } catch {
       if (planRequest.current === request) setPlanStatus({ destination, state: 'failed' })

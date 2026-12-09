@@ -12,18 +12,21 @@ import './App.css'
 import TripPreferences from './TripPreferences'
 import { createTripDraft, tripDraftReducer, type Destination, type TripPreferencesData } from './tripDraft'
 import { copyTripDraft, generateExampleItinerary, type ExampleItinerary } from './itinerary'
-import { MAX_SAVED_TRIPS, readSavedTrips, writeSavedTrips } from './savedTrips'
 import type { ReviewFields } from './accountValidation'
 import type { FlightQuote } from './flightComparison'
 import './components/Pages.css'
+import type { ItineraryMapResponse } from './itinerary'
+import { MAX_SAVED_TRIPS, readSavedTrips, writeSavedTrips, type SavedTrip } from './savedTrips'
+
+
 
 function readBrowserTrips() {
   try { return readSavedTrips(window.localStorage) } catch {
-    return { trips: [] as ExampleItinerary[], error: 'Browser storage is unavailable. Saved trips could not be read.' }
+    return { trips: [] as SavedTrip[], error: 'Browser storage is unavailable. Saved trips could not be read.' }
   }
 }
 
-function persistTrips(trips: ExampleItinerary[]) {
+function persistTrips(trips: SavedTrip[]) {
   try { return writeSavedTrips(window.localStorage, trips) } catch {
     return 'Could not save this change. Browser storage is unavailable.'
   }
@@ -42,6 +45,10 @@ function App() {
   const [quotes, setQuotes] = useState<FlightQuote[]>([])
   const mainContent = useRef<HTMLElement>(null)
   const previousPage = useRef(page)
+  const [itineraryData, setItineraryData] = useState<ItineraryMapResponse | null>(null)
+
+
+
   const changeDestination = useCallback((destination: Destination | null) => {
     dispatch({ type: 'destinationSelected', destination })
   }, [])
@@ -50,22 +57,58 @@ function App() {
     setPlanningError('')
   }, [])
 
-  function previewTrip() {
+  async function previewTrip() {
+    if (!draft.destination) {
+      setPlanningError('Please select a destination on the map first.')
+      return
+    }
+
+    setPlanningError('')
+
     try {
-      setItinerary(generateExampleItinerary(draft))
-      setPlanningError('')
+      const response = await fetch('/api/itinerary/preferences', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          latitude: draft.destination.latitude,
+          longitude: draft.destination.longitude,
+          startDate: draft.startDate,
+          endDate: draft.endDate,
+          travelers: draft.travelers,
+          budget: draft.budget,
+          currency: draft.currency,
+          pace: draft.pace,
+          interests: draft.interests,
+          notes: draft.notes,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to generate itinerary from preferences')
+      }
+
+      const data: ItineraryMapResponse = await response.json()
+      setItineraryData(data)
       setSaveMessage('')
       window.location.hash = '#/itinerary'
     } catch (error) {
-      setPlanningError(error instanceof Error ? error.message : 'Check your trip details.')
+      setPlanningError(error instanceof Error ? error.message : 'Unable to generate itinerary right now. Please try again.')
     }
   }
 
+
   function saveTrip() {
-    if (!itinerary || savedState.error) return
+    if (!itineraryData || !draft.destination || savedState.error) return
+
     const latest = readBrowserTrips()
     if (latest.error) { setSavedState(latest); setSaveMessage(latest.error); return }
-    if (latest.trips.some(trip => trip.id === itinerary.id)) {
+
+    const days = itineraryData.places?.days ?? []
+    const startDate = draft.startDate || days[0]?.date || '2026-01-01'
+    const endDate = draft.endDate || days[days.length - 1]?.date || startDate
+    const tripId = `${itineraryData.places.hotel}-${startDate}-${endDate}`
+
+    if (latest.trips.some(trip => trip.id === tripId)) {
       setSavedState(latest)
       setSaveMessage('This plan is already saved on this browser.')
       return
@@ -74,11 +117,21 @@ function App() {
       setSaveMessage(`You have ${MAX_SAVED_TRIPS} saved plans. Delete one in My trips before saving another.`)
       return
     }
-    const trips = [itinerary, ...latest.trips]
+
+    const newSavedTrip: SavedTrip = {
+      id: tripId,
+      createdAt: new Date().toISOString(),
+      preferences: copyTripDraft({ ...draft, startDate, endDate }),
+      data: itineraryData,
+    }
+
+    const trips = [newSavedTrip, ...latest.trips]
     const error = persistTrips(trips)
     setSaveMessage(error ?? 'Saved on this browser. Open My trips to find it again.')
     if (!error) { setSavedState({ trips, error: null }); setTripsStatus('') }
   }
+
+
 
   function deleteTrip(id: string) {
     const latest = readBrowserTrips()
@@ -117,7 +170,7 @@ function App() {
       preferences: 'Trip preferences | GeauxTravel',
       signup: 'Create an account | GeauxTravel',
       trips: 'My trips | GeauxTravel',
-      itinerary: 'Example itinerary | GeauxTravel',
+      itinerary: 'Your itinerary | GeauxTravel',
       review: 'Write a review | GeauxTravel',
       flights: 'Compare flights | GeauxTravel',
     }[page]
@@ -160,15 +213,23 @@ function App() {
               const { destination, ...preferences } = copyTripDraft(trip.preferences)
               dispatch({ type: 'destinationSelected', destination })
               dispatch({ type: 'preferencesChanged', changes: preferences })
-              setItinerary(trip); setSaveMessage(''); window.location.hash = '#/itinerary'
+              setItineraryData(trip.data); setSaveMessage(''); window.location.hash = '#/itinerary'
             }}
             onDelete={deleteTrip} onReset={resetSavedTrips} />
-          : page === 'itinerary' ? <ItineraryPage itinerary={itinerary}
-            isSaved={!!itinerary && savedState.trips.some(trip => trip.id === itinerary.id)}
-            saveDisabled={savedState.error !== null} saveMessage={saveMessage || savedState.error || ''}
-            onSave={saveTrip} onRegenerate={() => {
-              if (itinerary) { setItinerary(generateExampleItinerary(itinerary.preferences)); setSaveMessage('') }
-            }} />
+          : page === 'itinerary' ? <ItineraryPage destination={draft.destination}
+                                                  isSaved={!!itineraryData && savedState.trips.some(trip => trip.data.places.hotel === itineraryData.places.hotel && trip.data.places.days[0]?.date === itineraryData.places.days[0]?.date)}
+                                                  saveDisabled={savedState.error !== null}
+                                                  saveMessage={saveMessage || savedState.error || ''}
+                                                  data={itineraryData}
+                                                  onSave={saveTrip}
+                                                  onRegenerate={() => {
+                                                    if (draft.destination) {
+                                                      void previewTrip()
+                                                    } else if (itinerary) {
+                                                      setItinerary(generateExampleItinerary(itinerary.preferences))
+                                                      setSaveMessage('')
+                                                    }
+                                                  }} />
           : page === 'review' ? <ReviewPage draft={reviewDraft} saved={reviewSaved}
             onChange={changes => { setReviewDraft(current => ({ ...current, ...changes })); setReviewSaved(false) }}
             onSave={() => setReviewSaved(true)} onClear={() => { setReviewDraft({ subject: '', rating: '', text: '' }); setReviewSaved(false) }} />
@@ -180,7 +241,7 @@ function App() {
             <TripPreferences draft={draft} onPreferencesChange={changePreferences} onPreview={previewTrip} planningError={planningError} />
             <a className="return-home" href="#/">Back to the map</a>
           </section>
-        ) : <HomePage destination={draft.destination} onDestinationChange={changeDestination} homeAirport={draft.homeAirport ?? ''} onHomeAirportChange={airport =>
+        ) : <HomePage destination={draft.destination} onDestinationChange={changeDestination}  onItineraryLoaded={setItineraryData} homeAirport={draft.homeAirport ?? ''} onHomeAirportChange={airport =>
           changePreferences({ homeAirport: airport })
         }
       />}
