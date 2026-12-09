@@ -73,7 +73,7 @@ public class WeatherAdviceServiceTest {
     }
 
     @Test
-    void testSevenDayAdvice() {
+    void testSixteenDayAdvice() {
         List<DailyForecast> forecast = List.of(
             new DailyForecast("2026-11-21", 78, 65, 0, "Clear sky"),
             new DailyForecast("2026-11-22", 75, 60, 1, "Heavy rain"),
@@ -85,7 +85,7 @@ public class WeatherAdviceServiceTest {
         );
 
         Map<String, String> advice =
-                service.getSevenDayAdvice(forecast);
+                service.getSixteenDayAdvice(forecast);
 
         assertEquals(7, advice.size());
 
