@@ -31,7 +31,7 @@ function readPlan(value: unknown): SavedTrip {
       || typeof data.places.hotel !== 'string' || typeof data.places.hotelStatus !== 'string'
       || !Array.isArray(data.places.days)) {
     throw new Error('Invalid itinerary data')
-  } // <-- ADDED
+  }
 
   const days = data.places.days.map(day => {
     if (!record(day) || typeof day.date !== 'string' || !record(day.restaurants) || !Array.isArray(day.activities)) {
