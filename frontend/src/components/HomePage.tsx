@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import './HomePage.css'
 import type { Destination } from '../tripDraft'
+import DestinationWeather from './DestinationWeather'
 
 const MapPage = lazy(() => import('./MapPage'))
 
@@ -33,10 +34,10 @@ export default function HomePage({ destination, onDestinationChange, homeAirport
                 onHomeAirportChange(
                   event.target.value.toUpperCase().replace(/[^A-Z]/g, '')
                 )
-            }
-          />
-          <small>Enter your three-letter departure airport code.</small>
-        </div>   
+              }
+            />
+            <small>Enter your three-letter departure airport code.</small>
+          </div>
           <a className="explore-link" href="#/preferences">Plan a trip</a>
           <a className="home-login-link" href="#destinations">Explore destination ideas</a>
           <a className="home-login-link" href="#/login">Log in to your account</a>
@@ -44,10 +45,12 @@ export default function HomePage({ destination, onDestinationChange, homeAirport
         </div>
         <div className="home-map">
           <Suspense fallback={<p role="status">Loading the map…</p>}>
-          <MapPage destination={destination} onDestinationChange={onDestinationChange} homeAirport={homeAirport} />
+            <MapPage destination={destination} onDestinationChange={onDestinationChange} homeAirport={homeAirport} />
           </Suspense>
         </div>
       </section>
+
+      <DestinationWeather destination={destination} />
 
       <section className="destinations" id="destinations" aria-labelledby="destinations-title">
         <h2 id="destinations-title">A few places to start</h2>
@@ -79,7 +82,6 @@ export default function HomePage({ destination, onDestinationChange, homeAirport
           </article>
         </div>
       </section>
-
     </>
   )
 }
