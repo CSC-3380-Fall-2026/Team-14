@@ -1,6 +1,34 @@
 import { getTripDates } from './calendar.ts'
 import { isTripDraftValid, normalizeDestination, type TripDraft } from './tripDraft.ts'
 
+export interface Activity {
+  name: string
+  time: string
+}
+
+export interface DaySchedule {
+  date: string
+  restaurants: {
+    Breakfast: string | null
+    Lunch: string | null
+    Dinner: string | null
+  }
+  weatherStatus: string
+  activities: Activity[]
+}
+
+export interface PlacesData {
+  hotel: string
+  hotelStatus: string
+  days: DaySchedule[]
+}
+
+export interface ItineraryMapResponse {
+  flight: Record<string, string | number>
+  places: PlacesData
+}
+
+
 export type ExampleItinerary = {
   id: string
   createdAt: string
@@ -9,7 +37,6 @@ export type ExampleItinerary = {
   days: { date: string; activities: string[] }[]
 }
 
-export type ItineraryMapResponse = Record<string, any>;
 
 const ideas: Record<string, string[]> = {
   Food: ['Try a local lunch spot', 'Look for a food market', 'Take a break at a cafe'],

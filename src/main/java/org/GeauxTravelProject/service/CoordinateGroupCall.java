@@ -1,4 +1,5 @@
 package org.GeauxTravelProject.service;
+import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
 import org.springframework.stereotype.Service;
@@ -13,7 +14,7 @@ import static org.GeauxTravelProject.service.FlightAPI.findNearestAirport;
 @Service
 public class CoordinateGroupCall {
 
-    public Map<String, Object> gatherAllData(double lat, double lng) {
+    public String gatherAllData(double lat, double lng) {
         Map<String, Object> collectedData = new HashMap<>();
 
         //Run all functions at the same time using the incoming lat/long
@@ -33,7 +34,8 @@ public class CoordinateGroupCall {
             collectedData.put("places", PlacesQuery.generateDailyItinerary(lat, lng, LocalDate.parse(outbound),LocalDate.parse(returnDate)));
 
         });
+        String jsonResponse = new Gson().toJson(collectedData);
 
-        return collectedData;
+        return jsonResponse;
     }
 }

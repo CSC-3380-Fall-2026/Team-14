@@ -19,7 +19,7 @@ public class LatLngController {
 
 
     @PostMapping("/click") //when they click the button
-    public ResponseEntity<Map<String, Object>> receiveCoordinates(@RequestBody CoordinateRequest data) {
+    public ResponseEntity<String> receiveCoordinates(@RequestBody CoordinateRequest data) {
         //Grab coordinates sent from frontend
         double lat = data.getLatitude();
         double lng = data.getLongitude();
@@ -30,7 +30,7 @@ public class LatLngController {
         System.out.println("📍 Longitude: " + lng);
         System.out.println("========================================\n");
 
-        Map<String, Object> result = GroupDataCall.gatherAllData(lat, lng);
+        String result = GroupDataCall.gatherAllData(lat, lng);
 
         //test if backend processed info
         System.out.println("📦 Service Result Map:\n " + result);
