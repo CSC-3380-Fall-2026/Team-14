@@ -70,7 +70,7 @@ public class WeatherAdviceService {
 
 }
 
-public Map<String,String> getSevenDayAdvice(
+public Map<String,String> getSixteenDayAdvice(
     List<DailyForecast> forecast) {
 
         Map<String, String> adviceByDate = new LinkedHashMap<>();

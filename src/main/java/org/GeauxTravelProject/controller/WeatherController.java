@@ -42,10 +42,10 @@ public class WeatherController {
 
             try {
                 List<DailyForecast> forecast =
-                WeatherQuery.getSevenDayForecastData(latitude, longitude);
+                WeatherQuery.getSixteenDayForecastData(latitude, longitude);
 
                 return ResponseEntity.ok(
-                    Map.of( "forecast", forecast, "advice", adviceService.getSevenDayAdvice(forecast)
+                    Map.of( "forecast", forecast, "advice", adviceService.getSixteenDayAdvice(forecast)
                 )
             );
 
