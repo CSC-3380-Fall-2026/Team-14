@@ -37,7 +37,7 @@ public class DailyForecastTest {
     void testInvalidLatitude() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> WeatherQuery.getSevenDayForecastData(100, -91)
+            () -> WeatherQuery.getSixteenDayForecastData(100, -91)
         );
     }
 
@@ -45,7 +45,7 @@ public class DailyForecastTest {
     void testInvalidLongitude() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> WeatherQuery.getSevenDayForecastData(30,200)
+            () -> WeatherQuery.getSixteenDayForecastData(30,200)
         );
     }
     }

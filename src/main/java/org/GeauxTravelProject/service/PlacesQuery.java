@@ -624,7 +624,7 @@ public class PlacesQuery {
         List<DailyForecast> forecast = new ArrayList<>();
 
         try {
-            forecast = WeatherQuery.getSevenDayForecastData(latitude, longitude);
+            forecast = WeatherQuery.getSixteenDayForecastData(latitude, longitude);
         } catch (IllegalStateException e) {
             System.out.println("Weather unavailable: " + e.getMessage());
         }

@@ -69,7 +69,7 @@ import org.springframework.stereotype.Service;
             //System.out.println(gson.toJson(data));
 
             //Ruby take this info, find the best priced flight and return the
-            // dates so generateFlight, PlaceRandomizer, and getSevenDayForecast can use it
+            // dates so generateFlight, PlaceRandomizer, and getSixteenDayForecast can use it
             return data;
         }
 

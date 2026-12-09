@@ -15,7 +15,9 @@ type MapPageProps = {
   onItineraryLoaded: (data: ItineraryMapResponse) => void
 }
 
-export default function MapPage({ destination, onDestinationChange, onItineraryLoaded  }: MapPageProps) {
+
+export default function MapPage({ destination, onDestinationChange, onItineraryLoaded, homeAirport = '' }: MapPageProps) {
+  homeAirport?: string
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const markerRef = useRef<Marker | null>(null)
@@ -146,7 +148,7 @@ export default function MapPage({ destination, onDestinationChange, onItineraryL
       const response = await fetch('/api/itinerary/click', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ latitude: destination.latitude, longitude: destination.longitude }),
+        body: JSON.stringify({latitude: destination.latitude, longitude: destination.longitude, homeAirport: homeAirport.trim().toUpperCase()}),
         signal: request.signal,
       })
       if (!response.ok) throw new Error('Trip lookup failed')
@@ -255,7 +257,7 @@ export default function MapPage({ destination, onDestinationChange, onItineraryL
               <button
                 type="button"
                 id="destination-map-confirm"
-                disabled={currentPlanStatus === 'sending'}
+                disabled={currentPlanStatus === 'sending' || (homeAirport !== '' && !/^[A-Z]{3}$/.test(homeAirport))}
                 onClick={handlePlanTrip}
               >
                 {currentPlanStatus === 'sending' ? 'Creating trip...' : 'Plan a trip here'}

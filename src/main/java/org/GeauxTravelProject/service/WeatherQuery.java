@@ -72,7 +72,7 @@ public class WeatherQuery {
 
     }
 
-    public static String getSevenDayForecast(double latitude, double longitude) {
+    public static String getSixteenDayForecast(double latitude, double longitude) {
         if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
 
             return "Invalid coordinates.";
@@ -83,7 +83,7 @@ public class WeatherQuery {
                     Locale.US,
                     "https://api.open-meteo.com/v1/forecast?latitude=%f&longitude=%f"
                             + "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code"
-                            + "&forecast_days=7"
+                            + "&forecast_days=16"
                             + "&timezone=auto"
                             + "&temperature_unit=fahrenheit"
                             + "&precipitation_unit=inch",
@@ -116,14 +116,14 @@ public class WeatherQuery {
                 return "Incomplete daily forecast data received.";
             }
 
-            if (dates.size() < 7 || highTemperatures.size() < 7 || lowTemperatures.size() < 7 || precipitation.size() < 7 || weatherCodes.size() < 7) {
-                return "Incomplete 7-day forecast received.";
+            if (dates.size() < 16 || highTemperatures.size() < 16 || lowTemperatures.size() < 16 || precipitation.size() < 16 || weatherCodes.size() < 16) {
+                return "Incomplete 16-day forecast received.";
 
             }
 
             StringBuilder forecast = new StringBuilder();
 
-            for (int i = 0; i < 7; i++) {
+            for (int i = 0; i < 16; i++) {
 
                 String date = dates.get(i).getAsString();
                 double high = highTemperatures.get(i).getAsDouble();
@@ -147,7 +147,7 @@ public class WeatherQuery {
         }
     }
 
-    public static List<DailyForecast> getSevenDayForecastData(double latitude, double longitude) {
+    public static List<DailyForecast> getSixteenDayForecastData(double latitude, double longitude) {
         if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
 
             throw new IllegalArgumentException("Invalid coordinates.");
@@ -158,7 +158,7 @@ public class WeatherQuery {
                     Locale.US,
                     "https://api.open-meteo.com/v1/forecast?latitude=%f&longitude=%f"
                             + "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code"
-                            + "&forecast_days=7"
+                            + "&forecast_days=16"
                             + "&timezone=auto"
                             + "&temperature_unit=fahrenheit"
                             + "&precipitation_unit=inch",
@@ -191,14 +191,14 @@ public class WeatherQuery {
                 throw new IllegalStateException("Incomplete daily forecast data received.");
             }
 
-            if (dates.size() < 7 || highTemperatures.size() < 7 || lowTemperatures.size() < 7 || precipitation.size() < 7 || weatherCodes.size() < 7) {
-                throw new IllegalStateException("Incomplete 7-day forecast received.");
+            if (dates.size() < 16 || highTemperatures.size() < 16 || lowTemperatures.size() < 16 || precipitation.size() < 16 || weatherCodes.size() < 16) {
+                throw new IllegalStateException("Incomplete 16-day forecast received.");
 
             }
 
             List<DailyForecast> forecast = new ArrayList<>();
 
-            for (int i = 0; i < 7; i++) {
+            for (int i = 0; i < 16; i++) {
 
                 String date = dates.get(i).getAsString();
                 double high = highTemperatures.get(i).getAsDouble();
