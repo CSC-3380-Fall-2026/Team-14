@@ -13,11 +13,11 @@ type MapPageProps = {
   destination: Destination | null
   onDestinationChange: (destination: Destination | null) => void
   onItineraryLoaded: (data: ItineraryMapResponse) => void
+  homeAirport?: string
 }
 
 
 export default function MapPage({ destination, onDestinationChange, onItineraryLoaded, homeAirport = '' }: MapPageProps) {
-  homeAirport?: string
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const markerRef = useRef<Marker | null>(null)
@@ -142,7 +142,7 @@ export default function MapPage({ destination, onDestinationChange, onItineraryL
     const request = new AbortController()
     planRequest.current = request
     setPlanStatus({ destination, state: 'sending' })
-    const timeout = window.setTimeout(() => request.abort(), 10000)
+    const timeout = window.setTimeout(() => request.abort(), 45000)
 
     try {
       const response = await fetch('/api/itinerary/click', {

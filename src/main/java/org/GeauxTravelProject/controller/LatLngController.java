@@ -3,6 +3,7 @@ package org.GeauxTravelProject.controller;
 //import org.GeauxTravelProject.service.PlacesQueury;
 import org.GeauxTravelProject.service.CoordinateGroupCall;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,7 +31,8 @@ public class LatLngController {
             
             if (!homeAirport.matches("[A-Z]{3}")) {
                 return ResponseEntity.badRequest()
-                        .body(Map.of("error", "Invalid home airport code"));
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":\"Invalid home airport code\"}");
             }
         }
         //test if frontend received lat lng
@@ -41,7 +43,7 @@ public class LatLngController {
         System.out.println("✈️ Home Airport: " + homeAirport);
         System.out.println("========================================\n");
 
-        String result = GroupDataCall.gatherAllData(lat, lng);
+        String result = GroupDataCall.gatherAllData(lat, lng, homeAirport);
 
         //test if backend processed info
         System.out.println("📦 Service Result Map:\n " + result);

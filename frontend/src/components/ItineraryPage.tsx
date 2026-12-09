@@ -237,7 +237,6 @@ return () => controller.abort() }, [latitude, longitude])
                   <h2 id={`itinerary-day-${index}`}>
                     Day {index + 1} · <time dateTime={day.date}>{day.date}</time>
                   </h2>
-
                   <div className="itinerary-weather">
                     <h3>Weather Forecast</h3>
                     {loading ? (
