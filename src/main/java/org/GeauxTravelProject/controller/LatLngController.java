@@ -23,11 +23,22 @@ public class LatLngController {
         //Grab coordinates sent from frontend
         double lat = data.getLatitude();
         double lng = data.getLongitude();
+        String homeAirport = data.getHomeAirport();
+        // validate the home airport if provided
+        if (homeAirport != null && !homeAirport.isBlank()) {
+            homeAirport = homeAirport.trim().toUpperCase(java.util.Locale.ROOT);
+            
+            if (!homeAirport.matches("[A-Z]{3}")) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("error", "Invalid home airport code"));
+            }
+        }
         //test if frontend received lat lng
         System.out.println("========================================");
         System.out.println("🚀 RECEIVED DATA FROM FRONTEND!");
         System.out.println("📍 Latitude:  " + lat);
         System.out.println("📍 Longitude: " + lng);
+        System.out.println("✈️ Home Airport: " + homeAirport);
         System.out.println("========================================\n");
 
         Map<String, Object> result = GroupDataCall.gatherAllData(lat, lng);

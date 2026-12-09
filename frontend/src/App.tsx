@@ -180,7 +180,10 @@ function App() {
             <TripPreferences draft={draft} onPreferencesChange={changePreferences} onPreview={previewTrip} planningError={planningError} />
             <a className="return-home" href="#/">Back to the map</a>
           </section>
-        ) : <HomePage destination={draft.destination} onDestinationChange={changeDestination} />}
+        ) : <HomePage destination={draft.destination} onDestinationChange={changeDestination} homeAirport={draft.homeAirport ?? ''} onHomeAirportChange={airport =>
+          changePreferences({ homeAirport: airport })
+        }
+      />}
       </main>
     </div>
   )

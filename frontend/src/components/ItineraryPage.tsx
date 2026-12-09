@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import type { ExampleItinerary } from '../itinerary'
+import type { DailyForecast } from './WeatherForecast'
 import './Pages.css'
 
 type Props = {
@@ -9,9 +11,79 @@ type Props = {
   onSave: () => void
   onRegenerate: () => void
 }
+type WeatherResult = {
+  forecast: DailyForecast[]
+  advice: Record<string,string>
+}
 
 export default function ItineraryPage({ itinerary, isSaved, saveDisabled, saveMessage, onSave, onRegenerate }: Props) {
   const preferences = itinerary?.preferences
+
+  const [forecast, setForecast] = useState<DailyForecast[]>([])
+  const [advice, setAdvice] = useState<Record<string,string>>({})
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const latitude = preferences?.destination?.latitude
+  const longitude = preferences?.destination?.longitude
+
+  useEffect(() => {
+    setForecast([])
+    setAdvice({})
+    setError('')
+
+    if (latitude == null || longitude == null) {
+      setLoading(false)
+      return
+
+    }
+
+  const controller = new AbortController()
+
+  setLoading(true)
+
+  async function loadWeather() {
+    try {
+      const query = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude)
+    })
+
+    const response = await fetch(
+      `/api/weather/forecast?${query}`,
+      { signal: controller.signal }
+    )
+
+    if (!response.ok) {
+      throw new Error ('Weather service unavailable')
+    }
+    const result: WeatherResult = await response.json()
+
+    if (!Array.isArray(result.forecast)) {
+      throw new Error('Invalid weather response')
+    }
+
+    if (!controller.signal.aborted) {
+      setForecast(result.forecast)
+      setAdvice(result.advice ?? {})
+    }
+
+  } catch {
+    if (!controller.signal.aborted) {
+      setError('Unable to load weather forecast.')
+    }
+  } finally {
+    if (!controller.signal.aborted) {
+      setLoading(false)
+    }
+  }
+}
+
+void loadWeather()
+
+return () => controller.abort()
+
+  }, [latitude, longitude])
   return (
     <section className="content-page" aria-labelledby="page-title">
       <p className="eyebrow">Guest planning · example itinerary</p>
@@ -36,7 +108,7 @@ export default function ItineraryPage({ itinerary, isSaved, saveDisabled, saveMe
             <p className="field-hint">Your budget is a planning preference. These ideas do not include cost estimates or a budget guarantee.</p>
           </section>
           <div className="itinerary-days">
-            {itinerary.days.map((day, index) => <section className="page-panel" key={day.date} aria-labelledby={`itinerary-day-${index}`}><h2 id={`itinerary-day-${index}`}>Day {index + 1} · <time dateTime={day.date}>{day.date}</time></h2><ol className="activity-list">{day.activities.map((activity, activityIndex) => <li key={`${activityIndex}-${activity}`}>{activity}</li>)}</ol></section>)}
+            {itinerary.days.map((day, index) => { const dayWeather = forecast.find( weather => weather.date === day.date); const dayAdvice = advice[day.date]; return ( <section className="page-panel" key={day.date} aria-labelledby={`itinerary-day-${index}`}><h2 id={`itinerary-day-${index}`}>Day {index + 1} · <time dateTime={day.date}>{day.date}</time></h2> <div className="itinerary-weather"> <h3>Weather Forecast</h3> { loading ? (<p role ="status"> Loading weather forecast...</p> ) : error ? (<p role="alert">{error}</p> ) : dayWeather ? ( <> <p className = "itinerary-weather-condition"> {dayWeather.condition}</p> <div className="itinerary-weather-details"> <span> High: {dayWeather.highTemperature.toFixed(1)}°F</span> <span> Low: {dayWeather.lowTemperature.toFixed(1)}°F</span> <span> Precipitation: {dayWeather.precipitation.toFixed(2)} in </span> </div> {dayAdvice && (<p className="itinerary-weather-advice"><strong>Weather advisory: </strong>{dayAdvice}</p>)}</> ) : ( <p> Weather forecast is unavailable for this date </p> )} </div><ol className="activity-list">{day.activities.map((activity, activityIndex) => <li key={`${activityIndex}-${activity}`}>{activity}</li>)}</ol></section>)})}
           </div>
           <div className="page-actions"><button type="button" className="page-button" disabled={saveDisabled || isSaved} onClick={onSave}>Save on this browser</button><button type="button" className="page-button secondary" onClick={onRegenerate}>Regenerate example</button></div>
           <div className="page-status" role="status" aria-live="polite">{isSaved && <p>This plan is saved on this browser.</p>}{saveMessage && <p>{saveMessage}</p>}</div>

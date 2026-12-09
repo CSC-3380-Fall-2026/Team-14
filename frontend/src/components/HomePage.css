@@ -169,3 +169,34 @@
     margin-top: 40px;
   }
 }
+.home-airport-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 320px;
+  margin: 20px 0;
+}
+
+.home-airport-field label {
+  font-weight: 600;
+}
+
+.home-airport-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font: inherit;
+  text-transform: uppercase;
+}
+
+.home-airport-field input:focus {
+  outline: 2px solid #7775c7;
+  outline-offset: 2px;
+}
+
+.home-airport-field small {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}

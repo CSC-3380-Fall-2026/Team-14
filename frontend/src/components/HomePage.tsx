@@ -1,15 +1,18 @@
 import { lazy, Suspense } from 'react'
 import './HomePage.css'
 import type { Destination } from '../tripDraft'
+import DestinationWeather from './DestinationWeather'
 
 const MapPage = lazy(() => import('./MapPage'))
 
 type HomePageProps = {
   destination: Destination | null
   onDestinationChange: (destination: Destination | null) => void
+  homeAirport: string
+  onHomeAirportChange: (airport: string) => void
 }
 
-export default function HomePage({ destination, onDestinationChange }: HomePageProps) {
+export default function HomePage({ destination, onDestinationChange, homeAirport, onHomeAirportChange }: HomePageProps) {
   return (
     <>
       <section className="home-intro" aria-labelledby="page-title">
@@ -19,6 +22,22 @@ export default function HomePage({ destination, onDestinationChange }: HomePageP
             Choose a destination and plan around your dates, budget, and
             interests. GeauxTravel starts with what you want to do.
           </p>
+          <div className="home-airport-field">
+            <label htmlFor="home-airport">Home Airport</label>
+            <input
+              id="home-airport"
+              type="text"
+              placeholder="e.g. BWI, BTR, MSY"
+              value={homeAirport}
+              maxLength={3}
+              onChange={(event) =>
+                onHomeAirportChange(
+                  event.target.value.toUpperCase().replace(/[^A-Z]/g, '')
+                )
+              }
+            />
+            <small>Enter your three-letter departure airport code.</small>
+          </div>
           <a className="explore-link" href="#/preferences">Plan a trip</a>
           <a className="home-login-link" href="#destinations">Explore destination ideas</a>
           <a className="home-login-link" href="#/login">Log in to your account</a>
@@ -26,10 +45,12 @@ export default function HomePage({ destination, onDestinationChange }: HomePageP
         </div>
         <div className="home-map">
           <Suspense fallback={<p role="status">Loading the map…</p>}>
-            <MapPage destination={destination} onDestinationChange={onDestinationChange} />
+            <MapPage destination={destination} onDestinationChange={onDestinationChange} homeAirport={homeAirport} />
           </Suspense>
         </div>
       </section>
+
+      <DestinationWeather destination={destination} />
 
       <section className="destinations" id="destinations" aria-labelledby="destinations-title">
         <h2 id="destinations-title">A few places to start</h2>
@@ -61,7 +82,6 @@ export default function HomePage({ destination, onDestinationChange }: HomePageP
           </article>
         </div>
       </section>
-
     </>
   )
 }
