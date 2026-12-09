@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react'
 import type { ExampleItinerary } from '../itinerary'
 import type { DailyForecast } from './WeatherForecast'
 import './Pages.css'
+import type { ItineraryMapResponse } from '../itinerary'
+
 
 type Props = {
   itinerary: ExampleItinerary | null
   isSaved: boolean
   saveDisabled: boolean
   saveMessage: string
+  data: ItineraryMapResponse | null
   onSave: () => void
   onRegenerate: () => void
 }
@@ -16,7 +19,7 @@ type WeatherResult = {
   advice: Record<string,string>
 }
 
-export default function ItineraryPage({ itinerary, isSaved, saveDisabled, saveMessage, onSave, onRegenerate }: Props) {
+export default function ItineraryPage({ itinerary, isSaved, saveDisabled, saveMessage, data, onSave, onRegenerate }: Props) {
   const preferences = itinerary?.preferences
 
   const [forecast, setForecast] = useState<DailyForecast[]>([])
@@ -26,6 +29,10 @@ export default function ItineraryPage({ itinerary, isSaved, saveDisabled, saveMe
 
   const latitude = preferences?.destination?.latitude
   const longitude = preferences?.destination?.longitude
+
+  if (!data) {
+    return <p>No itinerary loaded yet. Go back to the map to select a spot.</p>
+  }
 
   useEffect(() => {
     setForecast([])

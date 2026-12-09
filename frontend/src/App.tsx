@@ -16,6 +16,7 @@ import { MAX_SAVED_TRIPS, readSavedTrips, writeSavedTrips } from './savedTrips'
 import type { ReviewFields } from './accountValidation'
 import type { FlightQuote } from './flightComparison'
 import './components/Pages.css'
+import type { ItineraryMapResponse } from './itinerary'
 
 function readBrowserTrips() {
   try { return readSavedTrips(window.localStorage) } catch {
@@ -42,6 +43,8 @@ function App() {
   const [quotes, setQuotes] = useState<FlightQuote[]>([])
   const mainContent = useRef<HTMLElement>(null)
   const previousPage = useRef(page)
+  const [itineraryData, setItineraryData] = useState<ItineraryMapResponse | null>(null)
+
   const changeDestination = useCallback((destination: Destination | null) => {
     dispatch({ type: 'destinationSelected', destination })
   }, [])
@@ -165,7 +168,7 @@ function App() {
             onDelete={deleteTrip} onReset={resetSavedTrips} />
           : page === 'itinerary' ? <ItineraryPage itinerary={itinerary}
             isSaved={!!itinerary && savedState.trips.some(trip => trip.id === itinerary.id)}
-            saveDisabled={savedState.error !== null} saveMessage={saveMessage || savedState.error || ''}
+            saveDisabled={savedState.error !== null} saveMessage={saveMessage || savedState.error || ''}  data={itineraryData}
             onSave={saveTrip} onRegenerate={() => {
               if (itinerary) { setItinerary(generateExampleItinerary(itinerary.preferences)); setSaveMessage('') }
             }} />
@@ -180,7 +183,7 @@ function App() {
             <TripPreferences draft={draft} onPreferencesChange={changePreferences} onPreview={previewTrip} planningError={planningError} />
             <a className="return-home" href="#/">Back to the map</a>
           </section>
-        ) : <HomePage destination={draft.destination} onDestinationChange={changeDestination} />}
+        ) : <HomePage destination={draft.destination} onDestinationChange={changeDestination} onItineraryLoaded={setItineraryData} />}
       </main>
     </div>
   )

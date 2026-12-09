@@ -9,6 +9,8 @@ export type ExampleItinerary = {
   days: { date: string; activities: string[] }[]
 }
 
+export type ItineraryMapResponse = Record<string, any>;
+
 const ideas: Record<string, string[]> = {
   Food: ['Try a local lunch spot', 'Look for a food market', 'Take a break at a cafe'],
   Art: ['Visit a local art gallery', 'Look for public art', 'Explore an arts district'],

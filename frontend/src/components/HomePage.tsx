@@ -2,15 +2,17 @@ import { lazy, Suspense } from 'react'
 import './HomePage.css'
 import type { Destination } from '../tripDraft'
 import DestinationWeather from './DestinationWeather'
+import type { ItineraryMapResponse } from '../itinerary'
 
 const MapPage = lazy(() => import('./MapPage'))
 
 type HomePageProps = {
   destination: Destination | null
   onDestinationChange: (destination: Destination | null) => void
+  onItineraryLoaded: (data: ItineraryMapResponse) => void
 }
 
-export default function HomePage({ destination, onDestinationChange }: HomePageProps) {
+export default function HomePage({ destination, onDestinationChange, onItineraryLoaded, }: HomePageProps) {
   return (
     <>
       <section className="home-intro" aria-labelledby="page-title">
@@ -27,7 +29,7 @@ export default function HomePage({ destination, onDestinationChange }: HomePageP
         </div>
         <div className="home-map">
           <Suspense fallback={<p role="status">Loading the map…</p>}>
-            <MapPage destination={destination} onDestinationChange={onDestinationChange} />
+            <MapPage destination={destination} onDestinationChange={onDestinationChange} onItineraryLoaded={onItineraryLoaded}/>
           </Suspense>
         </div>
       </section>
