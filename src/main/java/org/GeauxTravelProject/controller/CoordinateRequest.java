@@ -1,11 +1,12 @@
 package org.GeauxTravelProject.controller;
 
 /**
- * This gets and sets the latitude and longitude coordinates from the frontend
+ * gets and sets the coordinates and home airport from the frontend
  */
 public class CoordinateRequest {
     private double latitude;
     private double longitude;
+    private String homeAirport;
 
     public double getLatitude() {
         return latitude;
@@ -21,5 +22,13 @@ public class CoordinateRequest {
 
     public void setLongitude(double longitude) {
         this.longitude = longitude;
+    }
+
+    public String getHomeAirport() {
+        return homeAirport;
+    }
+
+    public void setHomeAirport(String homeAirport) {
+        this.homeAirport = homeAirport;
     }
 }
