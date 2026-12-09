@@ -24,6 +24,7 @@ Styles Guide(s): [link]
 The React and TypeScript frontend is located in ['frontend/'](frontend/README.md). The Java backend and Gradle build files are located in the repository root.
 
 Before running the application, install the 3 required software listed in the Downloading Dependencies section below.
+The commands are intended for a Bash terminal. Windows users should use Git Bash.
 
 ## Cloning the Repository
 
