@@ -17,7 +17,6 @@ type HomePageProps = {
 export default function HomePage({
   destination,
   onDestinationChange,
-  onItineraryLoaded,
   homeAirport,
   onHomeAirportChange,
 }: HomePageProps) {
@@ -54,11 +53,10 @@ export default function HomePage({
         <div className="home-map">
           <Suspense fallback={<p role="status">Loading the map…</p>}>
             <MapPage
-              destination={destination}
-              onDestinationChange={onDestinationChange}
-              onItineraryLoaded={onItineraryLoaded}
-              homeAirport={homeAirport}
-            />
+  destination={destination}
+  onDestinationChange={onDestinationChange}
+/>
+            
           </Suspense>
         </div>
       </section>
