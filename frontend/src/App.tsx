@@ -12,21 +12,39 @@ import './App.css'
 import TripPreferences from './TripPreferences'
 import { createTripDraft, tripDraftReducer, type Destination, type TripPreferencesData } from './tripDraft'
 import { copyTripDraft, generateExampleItinerary, type ExampleItinerary } from './itinerary'
-import { MAX_SAVED_TRIPS, readSavedTrips, writeSavedTrips } from './savedTrips'
 import type { ReviewFields } from './accountValidation'
 import type { FlightQuote } from './flightComparison'
 import './components/Pages.css'
+import type { ItineraryMapResponse } from './itinerary'
+import { MAX_SAVED_TRIPS, readSavedTrips, writeSavedTrips, type SavedTrip } from './savedTrips'
+import type { PlanStatus } from './components/MapPage'
+
 
 function readBrowserTrips() {
   try { return readSavedTrips(window.localStorage) } catch {
-    return { trips: [] as ExampleItinerary[], error: 'Browser storage is unavailable. Saved trips could not be read.' }
+    return { trips: [] as SavedTrip[], error: 'Browser storage is unavailable. Saved trips could not be read.' }
   }
 }
 
-function persistTrips(trips: ExampleItinerary[]) {
+function persistTrips(trips: SavedTrip[]) {
   try { return writeSavedTrips(window.localStorage, trips) } catch {
     return 'Could not save this change. Browser storage is unavailable.'
   }
+}
+
+export interface TripPreferencesPayload {
+  startDate?: string
+  endDate?: string
+  travelers?: string
+  budget?: string
+  interests?: string[]
+  pace?: string
+}
+
+export interface GenerateItineraryPayload extends TripPreferencesPayload {
+  latitude: number
+  longitude: number
+  homeAirport: string
 }
 
 function App() {
@@ -42,6 +60,13 @@ function App() {
   const [quotes, setQuotes] = useState<FlightQuote[]>([])
   const mainContent = useRef<HTMLElement>(null)
   const previousPage = useRef(page)
+  const [itineraryData, setItineraryData] = useState<ItineraryMapResponse | null>(null)
+  const [planStatus, setPlanStatus] = useState<PlanStatus | null>(null)
+  const planRequest = useRef<AbortController | null>(null)
+  const [homeAirport, setHomeAirport] = useState('')
+
+
+
   const changeDestination = useCallback((destination: Destination | null) => {
     dispatch({ type: 'destinationSelected', destination })
   }, [])
@@ -50,22 +75,65 @@ function App() {
     setPlanningError('')
   }, [])
 
-  function previewTrip() {
+  async function handlePlanTrip(prefs?: TripPreferencesPayload) {
+    const activeDestination = draft.destination
+
+    if (!activeDestination || planRequest.current) return
+
+    const request = new AbortController()
+    planRequest.current = request
+    setPlanStatus({ destination: activeDestination, state: 'sending' })
+    setPlanningError('')
+    const timeout = window.setTimeout(() => request.abort(), 45000)
+
     try {
-      setItinerary(generateExampleItinerary(draft))
-      setPlanningError('')
-      setSaveMessage('')
-      window.location.hash = '#/itinerary'
-    } catch (error) {
-      setPlanningError(error instanceof Error ? error.message : 'Check your trip details.')
+      const response = await fetch('/api/itinerary/click', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          latitude: activeDestination.latitude,
+          longitude: activeDestination.longitude,
+          homeAirport: (draft.homeAirport ?? '').trim().toUpperCase(),
+          ...prefs,
+        }),
+        signal: request.signal,
+      })
+
+      if (!response.ok) throw new Error('Trip lookup failed')
+
+      const data: ItineraryMapResponse = await response.json()
+
+      if (planRequest.current === request) {
+        setItineraryData(data)
+        setPlanStatus(null)
+        window.location.hash = '#/itinerary'
+      }
+    } catch (error){
+      if (planRequest.current === request) {
+        setPlanStatus({ destination: activeDestination, state: 'failed' })
+        setPlanningError(error instanceof Error ? error.message : 'Trip lookup failed')
+      }
+    } finally {
+      window.clearTimeout(timeout)
+      if (planRequest.current === request) {
+        planRequest.current = null
+      }
     }
-  }
+    }
+
 
   function saveTrip() {
-    if (!itinerary || savedState.error) return
+    if (!itineraryData || !draft.destination || savedState.error) return
+
     const latest = readBrowserTrips()
     if (latest.error) { setSavedState(latest); setSaveMessage(latest.error); return }
-    if (latest.trips.some(trip => trip.id === itinerary.id)) {
+
+    const days = itineraryData.places?.days ?? []
+    const startDate = draft.startDate || days[0]?.date || '2026-01-01'
+    const endDate = draft.endDate || days[days.length - 1]?.date || startDate
+    const tripId = `${itineraryData.places.hotel}-${startDate}-${endDate}`
+
+    if (latest.trips.some(trip => trip.id === tripId)) {
       setSavedState(latest)
       setSaveMessage('This plan is already saved on this browser.')
       return
@@ -74,11 +142,21 @@ function App() {
       setSaveMessage(`You have ${MAX_SAVED_TRIPS} saved plans. Delete one in My trips before saving another.`)
       return
     }
-    const trips = [itinerary, ...latest.trips]
+
+    const newSavedTrip: SavedTrip = {
+      id: tripId,
+      createdAt: new Date().toISOString(),
+      preferences: copyTripDraft({ ...draft, startDate, endDate }),
+      data: itineraryData,
+    }
+
+    const trips = [newSavedTrip, ...latest.trips]
     const error = persistTrips(trips)
     setSaveMessage(error ?? 'Saved on this browser. Open My trips to find it again.')
     if (!error) { setSavedState({ trips, error: null }); setTripsStatus('') }
   }
+
+
 
   function deleteTrip(id: string) {
     const latest = readBrowserTrips()
@@ -117,7 +195,7 @@ function App() {
       preferences: 'Trip preferences | GeauxTravel',
       signup: 'Create an account | GeauxTravel',
       trips: 'My trips | GeauxTravel',
-      itinerary: 'Example itinerary | GeauxTravel',
+      itinerary: 'Your itinerary | GeauxTravel',
       review: 'Write a review | GeauxTravel',
       flights: 'Compare flights | GeauxTravel',
     }[page]
@@ -160,15 +238,30 @@ function App() {
               const { destination, ...preferences } = copyTripDraft(trip.preferences)
               dispatch({ type: 'destinationSelected', destination })
               dispatch({ type: 'preferencesChanged', changes: preferences })
-              setItinerary(trip); setSaveMessage(''); window.location.hash = '#/itinerary'
+              setItineraryData(trip.data); setSaveMessage(''); window.location.hash = '#/itinerary'
             }}
             onDelete={deleteTrip} onReset={resetSavedTrips} />
-          : page === 'itinerary' ? <ItineraryPage itinerary={itinerary}
-            isSaved={!!itinerary && savedState.trips.some(trip => trip.id === itinerary.id)}
-            saveDisabled={savedState.error !== null} saveMessage={saveMessage || savedState.error || ''}
-            onSave={saveTrip} onRegenerate={() => {
-              if (itinerary) { setItinerary(generateExampleItinerary(itinerary.preferences)); setSaveMessage('') }
-            }} />
+          : page === 'itinerary' ? <ItineraryPage destination={draft.destination}
+                                                  isSaved={!!itineraryData && savedState.trips.some(trip => trip.data.places.hotel === itineraryData.places.hotel && trip.data.places.days[0]?.date === itineraryData.places.days[0]?.date)}
+                                                  saveDisabled={savedState.error !== null}
+                                                  saveMessage={saveMessage || savedState.error || ''}
+                                                  data={itineraryData}
+                                                  onSave={saveTrip}
+                                                  onRegenerate={() => {
+                                                    if (draft.destination) {
+                                                      void handlePlanTrip({
+                                                        startDate: draft.startDate,
+                                                        endDate: draft.endDate,
+                                                        budget: draft.budget,
+                                                        travelers: draft.travelers,
+                                                        interests: draft.interests,
+                                                        pace: draft.pace,
+                                                      })
+                                                    } else if (itinerary) {
+                                                      setItinerary(generateExampleItinerary(itinerary.preferences))
+                                                      setSaveMessage('')
+                                                    }
+                                                  }} />
           : page === 'review' ? <ReviewPage draft={reviewDraft} saved={reviewSaved}
             onChange={changes => { setReviewDraft(current => ({ ...current, ...changes })); setReviewSaved(false) }}
             onSave={() => setReviewSaved(true)} onClear={() => { setReviewDraft({ subject: '', rating: '', text: '' }); setReviewSaved(false) }} />
@@ -177,10 +270,32 @@ function App() {
           <section aria-labelledby="page-title">
             <h1 id="page-title">Plan your trip</h1>
             <p className="preferences-intro">Choose your dates, budget, and interests.</p>
-            <TripPreferences draft={draft} onPreferencesChange={changePreferences} onPreview={previewTrip} planningError={planningError} />
+            <TripPreferences draft={draft}
+                             homeAirport={homeAirport}
+                             onHomeAirportChange={setHomeAirport}
+                             onPreferencesChange={changePreferences}
+                             isSending={planStatus?.state === 'sending'}
+                             planningError={planningError}
+                             onPreview={() =>
+                                 void handlePlanTrip({
+                                   startDate: draft.startDate,
+                                   endDate: draft.endDate,
+                                   budget: draft.budget,
+                                   travelers: draft.travelers,
+                                   interests: draft.interests,
+                                   pace: draft.pace,
+                                 })
+                             }
+            />
             <a className="return-home" href="#/">Back to the map</a>
           </section>
-        ) : <HomePage destination={draft.destination} onDestinationChange={changeDestination} />}
+        ) : <HomePage         destination={draft.destination}
+
+                              planStatus={planStatus}
+                              onPlanTrip={() => void handlePlanTrip()} onDestinationChange={changeDestination} homeAirport={draft.homeAirport ?? ''} onHomeAirportChange={airport =>
+          changePreferences({ homeAirport: airport })
+        }
+      />}
       </main>
     </div>
   )

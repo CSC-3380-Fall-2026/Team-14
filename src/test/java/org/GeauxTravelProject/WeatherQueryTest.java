@@ -8,30 +8,30 @@ import static org.junit.jupiter.api.Assertions.*;
 public class WeatherQueryTest {
     @Test
     void testInvalidLatitude() {
-        String result = WeatherQuery.getSevenDayForecast(100.0, -91.1871);
+        String result = WeatherQuery.getSixteenDayForecast(100.0, -91.1871);
 
         assertEquals("Invalid coordinates.", result);
     }
 
-    @Test 
+    @Test
     void testInvalidLongitude() {
-        String result = WeatherQuery.getSevenDayForecast(30.4515, 200.0);
+        String result = WeatherQuery.getSixteenDayForecast(30.4515, 200.0);
 
        assertEquals("Invalid coordinates.", result);
     }
 
-    @Test 
-    void testSevenDayForecast() {
+    @Test
+    void testSixteenDayForecast() {
         double latitude = 30.4515;
         double longitude = -91.1871;
-        
-        String forecast = WeatherQuery.getSevenDayForecast(latitude, longitude);
+
+        String forecast = WeatherQuery.getSixteenDayForecast(latitude, longitude);
 
         long dayCount = forecast.lines()
         .filter(line -> line.startsWith("Date: "))
         .count();
 
-        assertEquals(7, dayCount, "Forecast should contain exactly 7 days.");
+        assertEquals(16, dayCount, "Forecast should contain exactly 16 days.");
 
         assertTrue(forecast.contains("High:"));
         assertTrue(forecast.contains("Low:"));
@@ -41,14 +41,14 @@ public class WeatherQueryTest {
 
     @Test
     void testInvalidLatitudeBelowMinimum() {
-        String result = WeatherQuery.getSevenDayForecast(-100.0, -91.1871);
+        String result = WeatherQuery.getSixteenDayForecast(-100.0, -91.1871);
 
         assertEquals("Invalid coordinates.", result);
     }
 
     @Test
     void testInvalidLongitudeBelowMinimum () {
-    String result = WeatherQuery.getSevenDayForecast(30.4515, -200.0);
+    String result = WeatherQuery.getSixteenDayForecast(30.4515, -200.0);
 
     assertEquals("Invalid coordinates.", result);
     }

@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
-import type { ExampleItinerary } from '../itinerary'
+import type { SavedTrip } from '../savedTrips'
 import './Pages.css'
 
 type Props = {
-  trips: ExampleItinerary[]
+  trips: SavedTrip[]
   storageError: string | null
   status: string
-  onOpen: (trip: ExampleItinerary) => void
+  onOpen: (trip: SavedTrip) => void
   onDelete: (id: string) => void
   onReset: () => void
 }

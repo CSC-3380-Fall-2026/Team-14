@@ -4,13 +4,22 @@ import { parseMoney } from './money'
 import './App.css'
 
 type TripPreferencesProps = {
+    homeAirport: string
+    onHomeAirportChange: (value: string) => void
+    isSending?: boolean
   draft: TripDraft
   onPreferencesChange: (changes: Partial<TripPreferencesData>) => void
   onPreview: () => void
   planningError: string
 }
 
-function TripPreferences({ draft, onPreferencesChange, onPreview, planningError }: TripPreferencesProps) {
+function TripPreferences({   draft,
+                             homeAirport,
+                             onHomeAirportChange,
+                             onPreferencesChange,
+                             onPreview,
+                             isSending = false,
+                             planningError, }: TripPreferencesProps) {
   const {
     destination, startDate, endDate, budget, travelers, currency, interests, pace, notes,
   } = draft
@@ -26,7 +35,8 @@ function TripPreferences({ draft, onPreferencesChange, onPreview, planningError 
 
   const budgetIsValid = parseMoney(budget) !== null
   const travelersAreValid = /^\d+$/.test(travelers) && Number(travelers) >= 1 && Number.isSafeInteger(Number(travelers))
-  let dateError = ''
+    const airportIsValid = homeAirport.trim().length === 3
+    let dateError = ''
   if (startDate && endDate) {
     try { getTripDates(startDate, endDate) } catch (error) {
       dateError = error instanceof Error ? error.message : 'Check your travel dates.'
@@ -55,6 +65,20 @@ function TripPreferences({ draft, onPreferencesChange, onPreview, planningError 
           It is not saved to an account.
         </p>
       </div>
+        <div>
+            <label htmlFor="prefHomeAirport">Home airport (3-letter IATA code)</label>
+            <input
+                id="prefHomeAirport"
+                type="text"
+                maxLength={3}
+                placeholder="For example, MSY"
+                value={homeAirport}
+                onChange={(event) => onHomeAirportChange(event.target.value.toUpperCase())}
+            />
+            {homeAirport && !airportIsValid && (
+                <p role="alert">Enter a 3-letter airport code (for example, MSY).</p>
+            )}
+        </div>
 
       <div>
         <label htmlFor="startDate">Start date</label>
@@ -173,10 +197,10 @@ function TripPreferences({ draft, onPreferencesChange, onPreview, planningError 
 
       <button
         type="button"
-        disabled={!isTripDraftValid(draft)}
+        disabled={!isTripDraftValid(draft) || !airportIsValid || isSending}
         onClick={onPreview}
       >
-        Preview example itinerary
+          {isSending ? 'Generating itinerary...' : 'Generate itinerary'}
       </button>
       <p>Choose a destination, valid dates, a budget, and a traveler count to preview a plan. The example uses general activity ideas, not live venue results or verified prices.</p>
       {planningError && <p role="alert">{planningError}</p>}

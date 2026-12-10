@@ -4,6 +4,7 @@ import { parseMoney } from './money.ts'
 export type Destination = { latitude: number; longitude: number; label?: string }
 
 export type TripPreferencesData = {
+  homeAirport?: string
   startDate: string
   endDate: string
   budget: string
@@ -20,11 +21,11 @@ export type TripDraftAction =
   | { type: 'preferencesChanged'; changes: Partial<TripPreferencesData> }
   | { type: 'destinationSelected'; destination: Destination | null }
 
-export function createTripDraft(): TripDraft {
-  return {
-    destination: null, startDate: '', endDate: '', budget: '', travelers: '1',
-    currency: 'USD', interests: [], pace: 'Standard', notes: '',
-  }
+  export function createTripDraft(): TripDraft {
+    return {
+      destination: null, homeAirport: '', startDate: '', endDate: '', budget: '', travelers: '1',
+      currency: 'USD', interests: [], pace: 'Standard', notes: '',
+    }
 }
 
 export function normalizeDestination(destination: Destination): Destination | null {

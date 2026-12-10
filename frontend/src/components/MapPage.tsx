@@ -9,18 +9,27 @@ import { createMapReadiness } from '../mapReadiness'
 type MapStatus = 'loading' | 'ready' | 'error'
 
 type MapPageProps = {
+
   destination: Destination | null
-  onDestinationChange: (destination: Destination | null) => void
+  onDestinationChange: (coords: { latitude: number; longitude: number } | null) => void
+  homeAirport?: string
+  planStatus: PlanStatus | null
+  onPlanTrip: () => void
 }
 
-export default function MapPage({ destination, onDestinationChange }: MapPageProps) {
+export interface PlanStatus {
+  destination: { latitude: number; longitude: number }
+  state: 'sending' | 'failed'
+}
+
+
+export default function MapPage({ destination, onDestinationChange, planStatus, onPlanTrip, homeAirport = '' }: MapPageProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const markerRef = useRef<Marker | null>(null)
   const [status, setStatus] = useState<MapStatus>('loading')
   const [attempt, setAttempt] = useState(0)
   const planRequest = useRef<AbortController | null>(null)
-  const [planStatus, setPlanStatus] = useState<{ destination: Destination; state: 'sending' | 'failed' } | null>(null)
 
   useEffect(() => () => {
     planRequest.current?.abort()
@@ -133,33 +142,6 @@ export default function MapPage({ destination, onDestinationChange }: MapPagePro
   const canRetryMap = status === 'error'
   const currentPlanStatus = planStatus?.destination === destination ? planStatus.state : null
 
-  async function handlePlanTrip() {
-    if (!destination || planRequest.current) return
-    const request = new AbortController()
-    planRequest.current = request
-    setPlanStatus({ destination, state: 'sending' })
-    const timeout = window.setTimeout(() => request.abort(), 10000)
-
-    try {
-      const response = await fetch('/api/itinerary/click', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ latitude: destination.latitude, longitude: destination.longitude }),
-        signal: request.signal,
-      })
-      if (!response.ok) throw new Error('Trip lookup failed')
-      await response.json()
-      if (planRequest.current === request) {
-        setPlanStatus(null)
-        window.location.hash = '#/preferences'
-      }
-    } catch {
-      if (planRequest.current === request) setPlanStatus({ destination, state: 'failed' })
-    } finally {
-      window.clearTimeout(timeout)
-      if (planRequest.current === request) planRequest.current = null
-    }
-  }
 
   return (
     <section className="destination-map" aria-labelledby="destination-map-title">
@@ -250,8 +232,8 @@ export default function MapPage({ destination, onDestinationChange }: MapPagePro
               <button
                 type="button"
                 id="destination-map-confirm"
-                disabled={currentPlanStatus === 'sending'}
-                onClick={handlePlanTrip}
+                disabled={planStatus?.state === 'sending' || (homeAirport !== '' && !/^[A-Z]{3}$/.test(homeAirport)) || status !== 'ready' || !destination }
+                onClick={onPlanTrip}
               >
                 {currentPlanStatus === 'sending' ? 'Creating trip...' : 'Plan a trip here'}
               </button>
