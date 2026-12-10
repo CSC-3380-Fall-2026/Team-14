@@ -17,7 +17,6 @@ import type { FlightQuote } from './flightComparison'
 import './components/Pages.css'
 import type { ItineraryMapResponse } from './itinerary'
 import { MAX_SAVED_TRIPS, readSavedTrips, writeSavedTrips, type SavedTrip } from './savedTrips'
-import type { PlanStatus } from './components/MapPage'
 
 
 function readBrowserTrips() {
@@ -45,6 +44,11 @@ export interface GenerateItineraryPayload extends TripPreferencesPayload {
   latitude: number
   longitude: number
   homeAirport: string
+}
+
+type PlanStatus = {
+  destination: Destination
+  state: 'sending' | 'failed'
 }
 
 function App() {
@@ -87,7 +91,7 @@ function App() {
     const timeout = window.setTimeout(() => request.abort(), 45000)
 
     try {
-      const response = await fetch('/api/itinerary/click', {
+      const response = await fetch('/api/itinerary/preferences', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -99,7 +103,15 @@ function App() {
         signal: request.signal,
       })
 
-      if (!response.ok) throw new Error('Trip lookup failed')
+      if (!response.ok) {
+  const problem = await response.json().catch(() => null)
+
+  throw new Error(
+    typeof problem?.error === 'string'
+      ? problem.error
+      : `Could not generate the itinerary (HTTP ${response.status}).`
+  )
+}
 
       const data: ItineraryMapResponse = await response.json()
 
@@ -291,8 +303,8 @@ function App() {
           </section>
         ) : <HomePage         destination={draft.destination}
 
-                              planStatus={planStatus}
-                              onPlanTrip={() => void handlePlanTrip()} onDestinationChange={changeDestination} homeAirport={draft.homeAirport ?? ''} onHomeAirportChange={airport =>
+                              
+                              onDestinationChange={changeDestination} homeAirport={draft.homeAirport ?? ''} onHomeAirportChange={airport =>
           changePreferences({ homeAirport: airport })
         }
       />}

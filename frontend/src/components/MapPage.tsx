@@ -11,30 +11,19 @@ type MapStatus = 'loading' | 'ready' | 'error'
 type MapPageProps = {
 
   destination: Destination | null
-  onDestinationChange: (coords: { latitude: number; longitude: number } | null) => void
-  homeAirport?: string
-  planStatus: PlanStatus | null
-  onPlanTrip: () => void
+  onDestinationChange: (destination: Destination | null) => void
 }
 
-export interface PlanStatus {
-  destination: { latitude: number; longitude: number }
-  state: 'sending' | 'failed'
-}
+export default function MapPage({
+  destination,
+  onDestinationChange,
+}: MapPageProps) {
 
-
-export default function MapPage({ destination, onDestinationChange, planStatus, onPlanTrip, homeAirport = '' }: MapPageProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const markerRef = useRef<Marker | null>(null)
   const [status, setStatus] = useState<MapStatus>('loading')
   const [attempt, setAttempt] = useState(0)
-  const planRequest = useRef<AbortController | null>(null)
-
-  useEffect(() => () => {
-    planRequest.current?.abort()
-    planRequest.current = null
-  }, [destination])
 
   useEffect(() => {
     const container = mapContainerRef.current
@@ -140,8 +129,12 @@ export default function MapPage({ destination, onDestinationChange, planStatus, 
   }, [destination, status, attempt, onDestinationChange])
 
   const canRetryMap = status === 'error'
-  const currentPlanStatus = planStatus?.destination === destination ? planStatus.state : null
 
+  function handlePlanTrip() {
+  if (!destination) return
+
+  window.location.hash = '#/preferences'
+}
 
   return (
     <section className="destination-map" aria-labelledby="destination-map-title">
@@ -227,23 +220,25 @@ export default function MapPage({ destination, onDestinationChange, planStatus, 
           >
             Use map center
           </button>
-          {destination && (
+                    {destination && (
             <>
               <button
                 type="button"
                 id="destination-map-confirm"
-                disabled={planStatus?.state === 'sending' || (homeAirport !== '' && !/^[A-Z]{3}$/.test(homeAirport)) || status !== 'ready' || !destination }
-                onClick={onPlanTrip}
+                onClick={handlePlanTrip}
               >
-                {currentPlanStatus === 'sending' ? 'Creating trip...' : 'Plan a trip here'}
+                Plan a trip here
               </button>
-              <button type="button" onClick={() => onDestinationChange(null)}>Clear destination</button>
+
+              <button
+                type="button"
+                onClick={() => onDestinationChange(null)}
+              >
+                Clear destination
+              </button>
             </>
           )}
         </div>
-        {currentPlanStatus === 'failed' && (
-          <p role="status">Trip details are unavailable right now. <a href="#/preferences">Continue to trip preferences</a></p>
-        )}
       </div>
     </section>
   )

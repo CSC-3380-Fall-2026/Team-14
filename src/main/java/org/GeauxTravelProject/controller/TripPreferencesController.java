@@ -1,70 +1,121 @@
 package org.GeauxTravelProject.controller;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParseException;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.GeauxTravelProject.service.PlacesQuery;
 import org.GeauxTravelProject.service.TripPreferences;
 import org.GeauxTravelProject.service.TripPreferencesValidator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/trip-preferences")
-@CrossOrigin(origins = "http://localhost:5173")
+@RequestMapping("/api/itinerary")
 public class TripPreferencesController {
+
+    private static final Logger logger =
+        LoggerFactory.getLogger(TripPreferencesController.class);
 
     private final Gson gson = new Gson();
 
-    @PostMapping(consumes = "application/json")
-    public ResponseEntity<Map<String, Object>> submitPreferences(
+    @PostMapping(
+        value = "/preferences",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<String> generateFromPreferences(
             @RequestBody String body) {
 
         TripPreferences preferences;
+        double latitude;
+        double longitude;
 
         try {
-            JsonElement json = JsonParser.parseString(body);
+            JsonObject input = JsonParser.parseString(body).getAsJsonObject();
 
-            if (!json.isJsonObject()) {
-                return badRequest(List.of("Send trip preferences as a JSON object."));
+            latitude = input.get("latitude").getAsDouble();
+            longitude = input.get("longitude").getAsDouble();
+
+            if (!Double.isFinite(latitude) || latitude < -90 || latitude > 90
+                    || !Double.isFinite(longitude)
+                    || longitude < -180 || longitude > 180) {
+                return error(400, "Choose a valid destination.");
             }
 
-            JsonElement travelers = json.getAsJsonObject().get("travelers");
+            // React currently sends budget and travelers as text.
+            int travelers = input.get("travelers")
+                .getAsBigDecimal().intValueExact();
+            input.addProperty("travelers", travelers);
 
-            // Check before converting to Integer so 1.5 cannot become 1.
-            if (travelers != null && !travelers.isJsonNull()) {
-                if (!travelers.isJsonPrimitive()
-                        || !travelers.getAsJsonPrimitive().isNumber()) {
-                    return badRequest(List.of("Travelers must be a whole number."));
-                }
+            // Match React's budget field to the Java field name.
+            input.add("budgetPerTraveler", input.get("budget"));
 
-                try {
-                    travelers.getAsBigDecimal().intValueExact();
-                } catch (ArithmeticException exception) {
-                    return badRequest(List.of(
-                        "Travelers must be a whole number within Java's integer range."
-                    ));
-                }
-            }
-
-            preferences = gson.fromJson(json, TripPreferences.class);
-        } catch (JsonParseException | NumberFormatException exception) {
-            return badRequest(List.of("Check the JSON and the types of its fields."));
+            preferences = gson.fromJson(input, TripPreferences.class);
+        } catch (RuntimeException exception) {
+            return error(400,
+                "Check the destination, budget, and whole-number traveler count.");
         }
 
-        List<String> errors = TripPreferencesValidator.validate(preferences);
+        List<String> errors =
+            TripPreferencesValidator.validate(preferences);
 
         if (!errors.isEmpty()) {
-            return badRequest(errors);
+            return error(400, String.join(" ", errors));
         }
 
-        return ResponseEntity.ok(Map.of("preferences", preferences));
+        LocalDate startDate = LocalDate.parse(preferences.getStartDate());
+        LocalDate endDate = LocalDate.parse(preferences.getEndDate());
+
+        long days = ChronoUnit.DAYS.between(startDate, endDate) + 1;
+
+        if (days > 30) {
+            return error(400, "Trip cannot exceed 30 days.");
+        }
+
+        if (preferences.getNotes() != null
+                && preferences.getNotes().length() > 2000) {
+            return error(400, "Notes cannot exceed 2,000 characters.");
+        }
+
+        try {
+            JsonObject places = PlacesQuery.generateDailyItinerary(
+                latitude, longitude, startDate, endDate, preferences
+            );
+
+            if (places == null || !places.has("days")
+                    || !places.get("days").isJsonArray()
+                    || places.getAsJsonArray("days").size() == 0) {
+                return error(502,
+                    "No itinerary was returned. Please try another destination.");
+            }
+
+            JsonObject result = new JsonObject();
+            result.add("places", places);
+            result.add("flight", new JsonObject());
+
+            return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(gson.toJson(result));
+        } catch (RuntimeException exception) {
+            logger.error("Trip preferences itinerary generation failed", exception);
+
+            return error(502,
+                "The places service could not generate your itinerary. "
+                + "Check the Java terminal for details.");
+        }
     }
 
-    private ResponseEntity<Map<String, Object>> badRequest(List<String> errors) {
-        return ResponseEntity.badRequest().body(Map.of("errors", errors));
+    private ResponseEntity<String> error(int status, String message) {
+        return ResponseEntity.status(status)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(gson.toJson(Map.of("error", message)));
     }
 }
