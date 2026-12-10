@@ -84,8 +84,14 @@ function App() {
       })
 
       if (!response.ok) {
-        throw new Error('Failed to generate itinerary from preferences')
-      }
+  const problem = await response.json().catch(() => null)
+
+  throw new Error(
+    typeof problem?.error === 'string'
+      ? problem.error
+      : `Could not generate the itinerary (HTTP ${response.status}).`
+  )
+}
 
       const data: ItineraryMapResponse = await response.json()
       setItineraryData(data)
