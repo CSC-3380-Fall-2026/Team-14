@@ -2,23 +2,23 @@ import { lazy, Suspense } from 'react'
 import './HomePage.css'
 import type { Destination } from '../tripDraft'
 import DestinationWeather from './DestinationWeather'
-import type { ItineraryMapResponse } from '../itinerary'
+import type {  PlanStatus } from './MapPage'
 
 const MapPage = lazy(() => import('./MapPage'))
 
 type HomePageProps = {
   destination: Destination | null
   onDestinationChange: (destination: Destination | null) => void
-  onItineraryLoaded: (data: ItineraryMapResponse) => void
+  planStatus: PlanStatus | null
   homeAirport: string
   onHomeAirportChange: (airport: string) => void
+  onPlanTrip: () => void
 }
 
 export default function HomePage({
   destination,
-  onDestinationChange,
-  onItineraryLoaded,
-  homeAirport,
+  onDestinationChange, planStatus,
+  homeAirport, onPlanTrip,
   onHomeAirportChange,
 }: HomePageProps) {
   return (
@@ -56,8 +56,10 @@ export default function HomePage({
             <MapPage
               destination={destination}
               onDestinationChange={onDestinationChange}
-              onItineraryLoaded={onItineraryLoaded}
+              planStatus={planStatus}
               homeAirport={homeAirport}
+              onPlanTrip={onPlanTrip}
+
             />
           </Suspense>
         </div>

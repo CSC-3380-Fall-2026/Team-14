@@ -25,6 +25,7 @@ public class LatLngController {
         double lat = data.getLatitude();
         double lng = data.getLongitude();
         String homeAirport = data.getHomeAirport();
+
         // validate the home airport if provided
         if (homeAirport != null && !homeAirport.isBlank()) {
             homeAirport = homeAirport.trim().toUpperCase(java.util.Locale.ROOT);
@@ -41,9 +42,14 @@ public class LatLngController {
         System.out.println("📍 Latitude:  " + lat);
         System.out.println("📍 Longitude: " + lng);
         System.out.println("✈️ Home Airport: " + homeAirport);
+        System.out.println("📅 Dates:        " + data.getStartDate() + " to " + data.getEndDate());
+        System.out.println("👥 Travelers:    " + data.getTravelers());
+        System.out.println("🎯 Interests:    " + data.getInterests());
+        System.out.println("🚶 Pace:         " + data.getPace());
         System.out.println("========================================\n");
 
-        String result = GroupDataCall.gatherAllData(lat, lng, homeAirport);
+        String result = GroupDataCall.gatherAllData(lat, lng, homeAirport, data.getStartDate(), data.getEndDate(),
+                data.getBudget(), data.getInterests(), data.getPace(), data.getTravelers());
 
         //test if backend processed info
         System.out.println("📦 Service Result Map:\n " + result);
