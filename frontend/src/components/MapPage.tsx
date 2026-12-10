@@ -9,6 +9,7 @@ import { createMapReadiness } from '../mapReadiness'
 type MapStatus = 'loading' | 'ready' | 'error'
 
 type MapPageProps = {
+
   destination: Destination | null
   onDestinationChange: (destination: Destination | null) => void
 }

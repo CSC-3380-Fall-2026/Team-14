@@ -19,7 +19,6 @@ import type { ItineraryMapResponse } from './itinerary'
 import { MAX_SAVED_TRIPS, readSavedTrips, writeSavedTrips, type SavedTrip } from './savedTrips'
 
 
-
 function readBrowserTrips() {
   try { return readSavedTrips(window.localStorage) } catch {
     return { trips: [] as SavedTrip[], error: 'Browser storage is unavailable. Saved trips could not be read.' }
@@ -30,6 +29,26 @@ function persistTrips(trips: SavedTrip[]) {
   try { return writeSavedTrips(window.localStorage, trips) } catch {
     return 'Could not save this change. Browser storage is unavailable.'
   }
+}
+
+export interface TripPreferencesPayload {
+  startDate?: string
+  endDate?: string
+  travelers?: string
+  budget?: string
+  interests?: string[]
+  pace?: string
+}
+
+export interface GenerateItineraryPayload extends TripPreferencesPayload {
+  latitude: number
+  longitude: number
+  homeAirport: string
+}
+
+type PlanStatus = {
+  destination: Destination
+  state: 'sending' | 'failed'
 }
 
 function App() {
@@ -46,6 +65,9 @@ function App() {
   const mainContent = useRef<HTMLElement>(null)
   const previousPage = useRef(page)
   const [itineraryData, setItineraryData] = useState<ItineraryMapResponse | null>(null)
+  const [planStatus, setPlanStatus] = useState<PlanStatus | null>(null)
+  const planRequest = useRef<AbortController | null>(null)
+  const [homeAirport, setHomeAirport] = useState('')
 
 
 
@@ -57,30 +79,28 @@ function App() {
     setPlanningError('')
   }, [])
 
-  async function previewTrip() {
-    if (!draft.destination) {
-      setPlanningError('Please select a destination on the map first.')
-      return
-    }
+  async function handlePlanTrip(prefs?: TripPreferencesPayload) {
+    const activeDestination = draft.destination
 
+    if (!activeDestination || planRequest.current) return
+
+    const request = new AbortController()
+    planRequest.current = request
+    setPlanStatus({ destination: activeDestination, state: 'sending' })
     setPlanningError('')
+    const timeout = window.setTimeout(() => request.abort(), 45000)
 
     try {
       const response = await fetch('/api/itinerary/preferences', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          latitude: draft.destination.latitude,
-          longitude: draft.destination.longitude,
-          startDate: draft.startDate,
-          endDate: draft.endDate,
-          travelers: draft.travelers,
-          budget: draft.budget,
-          currency: draft.currency,
-          pace: draft.pace,
-          interests: draft.interests,
-          notes: draft.notes,
+          latitude: activeDestination.latitude,
+          longitude: activeDestination.longitude,
+          homeAirport: (draft.homeAirport ?? '').trim().toUpperCase(),
+          ...prefs,
         }),
+        signal: request.signal,
       })
 
       if (!response.ok) {
@@ -94,13 +114,24 @@ function App() {
 }
 
       const data: ItineraryMapResponse = await response.json()
-      setItineraryData(data)
-      setSaveMessage('')
-      window.location.hash = '#/itinerary'
-    } catch (error) {
-      setPlanningError(error instanceof Error ? error.message : 'Unable to generate itinerary right now. Please try again.')
+
+      if (planRequest.current === request) {
+        setItineraryData(data)
+        setPlanStatus(null)
+        window.location.hash = '#/itinerary'
+      }
+    } catch (error){
+      if (planRequest.current === request) {
+        setPlanStatus({ destination: activeDestination, state: 'failed' })
+        setPlanningError(error instanceof Error ? error.message : 'Trip lookup failed')
+      }
+    } finally {
+      window.clearTimeout(timeout)
+      if (planRequest.current === request) {
+        planRequest.current = null
+      }
     }
-  }
+    }
 
 
   function saveTrip() {
@@ -230,7 +261,14 @@ function App() {
                                                   onSave={saveTrip}
                                                   onRegenerate={() => {
                                                     if (draft.destination) {
-                                                      void previewTrip()
+                                                      void handlePlanTrip({
+                                                        startDate: draft.startDate,
+                                                        endDate: draft.endDate,
+                                                        budget: draft.budget,
+                                                        travelers: draft.travelers,
+                                                        interests: draft.interests,
+                                                        pace: draft.pace,
+                                                      })
                                                     } else if (itinerary) {
                                                       setItinerary(generateExampleItinerary(itinerary.preferences))
                                                       setSaveMessage('')
@@ -244,10 +282,29 @@ function App() {
           <section aria-labelledby="page-title">
             <h1 id="page-title">Plan your trip</h1>
             <p className="preferences-intro">Choose your dates, budget, and interests.</p>
-            <TripPreferences draft={draft} onPreferencesChange={changePreferences} onPreview={previewTrip} planningError={planningError} />
+            <TripPreferences draft={draft}
+                             homeAirport={homeAirport}
+                             onHomeAirportChange={setHomeAirport}
+                             onPreferencesChange={changePreferences}
+                             isSending={planStatus?.state === 'sending'}
+                             planningError={planningError}
+                             onPreview={() =>
+                                 void handlePlanTrip({
+                                   startDate: draft.startDate,
+                                   endDate: draft.endDate,
+                                   budget: draft.budget,
+                                   travelers: draft.travelers,
+                                   interests: draft.interests,
+                                   pace: draft.pace,
+                                 })
+                             }
+            />
             <a className="return-home" href="#/">Back to the map</a>
           </section>
-        ) : <HomePage destination={draft.destination} onDestinationChange={changeDestination}  onItineraryLoaded={setItineraryData} homeAirport={draft.homeAirport ?? ''} onHomeAirportChange={airport =>
+        ) : <HomePage         destination={draft.destination}
+
+                              
+                              onDestinationChange={changeDestination} homeAirport={draft.homeAirport ?? ''} onHomeAirportChange={airport =>
           changePreferences({ homeAirport: airport })
         }
       />}

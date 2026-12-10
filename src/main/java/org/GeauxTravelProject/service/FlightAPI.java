@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import serpapi.SerpApi;
 import serpapi.SerpApiException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
@@ -32,6 +33,19 @@ import org.springframework.stereotype.Service;
             public static void clear() {
                 AIRPORT.remove();
             }
+        }
+
+        private static String normalizeMetroAirport(String code) {
+            if (code == null) return "";
+            return switch (code.toUpperCase()) {
+                case "EWR", "JFK", "LGA" -> "NYC";
+                case "ORD", "MDW" -> "CHI";
+                case "LAX", "BUR", "SNA", "ONT" -> "LAX";
+                case "IAD", "DCA", "BWI" -> "WAS";
+                case "DFW", "DAL" -> "DFW";
+                case "IAH", "HOU" -> "HOU";
+                default -> code.toUpperCase();
+            };
         }
 
         /**
@@ -74,24 +88,65 @@ import org.springframework.stereotype.Service;
         }
 
 
-        public static Map<String, String> generateFlight(String departure_airport, String outbound_date, String return_date) {
+        public static Map<String, String> generateFlight(
+                String departure_airport,
+                String outbound_date,
+                String return_date,
+                double lat,
+                double lng) {
 
             String destination_airport = TripHolder.getAirport();
+            if (destination_airport == null || destination_airport.isBlank()) {
+                findNearestAirport(lat, lng);
+                destination_airport = TripHolder.getAirport();
+            }
+
             departure_airport = departure_airport.toUpperCase();
 
             Map<String, String> outboundMap = processFlightINFO(departure_airport, outbound_date, return_date, null);
+
+            if (outboundMap.isEmpty() || outboundMap.containsKey("error")) {
+                String failedAirport = destination_airport.toUpperCase();
+                System.out.println("🔄 First airport (" + failedAirport + ") returned no flights. Looking for next closest airport...");
+
+                findNearestAirport(lat, lng, java.util.Set.of(failedAirport));
+                String fallbackAirport = TripHolder.getAirport();
+
+                if (fallbackAirport != null && !fallbackAirport.isBlank()
+                        && !fallbackAirport.equalsIgnoreCase(failedAirport)) {
+                    System.out.println("Retrying flight search with fallback airport: " + fallbackAirport);
+                    outboundMap = processFlightINFO(departure_airport, outbound_date, return_date, null);
+                }
+            }
+
+            if (outboundMap.isEmpty() || outboundMap.containsKey("error")) {
+                return outboundMap.isEmpty()
+                        ? Map.of("error", "No flights found for this route and dates")
+                        : outboundMap;
+            }
+
             String departure_token = outboundMap.get("departure_token");
+            if (departure_token == null || departure_token.isBlank()) {
+                return Map.of("error", "No departure token returned for return flight");
+            }
 
             Map<String, String> returnMap = processFlightINFO(departure_airport, outbound_date, return_date, departure_token);
+            if (returnMap.isEmpty() || returnMap.containsKey("error")) {
+                return returnMap.isEmpty()
+                        ? Map.of("error", "No return flights found")
+                        : returnMap;
+            }
 
-            System.out.println(outboundMap);
-            System.out.println(returnMap);
             Map<String, String> allFlightData = new HashMap<>();
             outboundMap.forEach((key, value) -> allFlightData.put("outbound_" + key, value));
             returnMap.forEach((key, value) -> allFlightData.put("return_" + key, value));
 
             return allFlightData;
         }
+
+
+
+
 
         /**
              * Generates about 3-4 separate flight info using the given parameters. It loops through all the different flight
@@ -133,8 +188,8 @@ import org.springframework.stereotype.Service;
             }
 
             if (departureToken != null) {
-                //Gson gson = new GsonBuilder().setPrettyPrinting().create();
-                //System.out.println(gson.toJson(data));
+                Gson gson = new GsonBuilder().setPrettyPrinting().create();
+                System.out.println(gson.toJson(data));
             }
 
             System.out.println("\nFlight info used to generate flight\n" +destination_airport+ " "+departure_airport+ " "+outbound_date+ " "+return_date);
@@ -142,11 +197,18 @@ import org.springframework.stereotype.Service;
             JsonArray bestFlights = data.getAsJsonArray("best_flights");
             JsonArray otherFlights = data.getAsJsonArray("other_flights");
 
+
             //chooses Array best_flights unless empty, then chooses Array other_flights
             JsonArray flights = (bestFlights != null && !bestFlights.isEmpty()) ? bestFlights : otherFlights;
 
+
+            if (flights == null || flights.isEmpty()) {
+                System.out.println(" No flights found. Raw SerpApi response: " + data);
+                return Map.of("error", "No flights found for this route and dates");
+            }
+
             //GOOD - this returns the FIRST flight: info {}
-            int count = flights.size();//idk
+            //int count = flights.size();//idk
             JsonObject firstFlight = flights.get(0).getAsJsonObject();
 
             //This puts us at the flights array []
@@ -224,10 +286,13 @@ import org.springframework.stereotype.Service;
          * @param longitude given longitude
          * @return calls bestFlightPrices if found a suitable airport; if not returns an empty jsonobject
          */
+        // Original method (keeps existing callers working)
         public static JsonObject findNearestAirport(double latitude, double longitude) {
-            //based off of the lat and long it is going to find the nearest airport
-            //then it will call 'generateFlight' using that info
+            return findNearestAirport(latitude, longitude, java.util.Set.of());
+        }
 
+        // Overloaded method that skips any airport codes in excludedAirports
+        public static JsonObject findNearestAirport(double latitude, double longitude, java.util.Set<String> excludedAirports) {
             String leave = "MSY";
             int zoom = 14;
             String airport_name = null;
@@ -251,13 +316,13 @@ import org.springframework.stereotype.Service;
                     JsonObject results = client.search(parameter);
                     var suggestions = results.get("suggestions");
 
-                    if (suggestions.isJsonNull()) {
+                    if (suggestions == null || suggestions.isJsonNull()) {
                         zoom += 5;
                         continue;
                     }
 
-                    for (int i = 0; i < suggestions.getAsJsonArray().size(); i++) {
-                        JsonArray suggestions_lvl1 = suggestions.getAsJsonArray();
+                    JsonArray suggestions_lvl1 = suggestions.getAsJsonArray();
+                    for (int i = 0; i < suggestions_lvl1.size(); i++) {
                         JsonObject airport_suggestion = suggestions_lvl1.get(i).getAsJsonObject();
                         airport_name = airport_suggestion.has("value") ? airport_suggestion.get("value").getAsString() : "N/A";
 
@@ -266,7 +331,13 @@ import org.springframework.stereotype.Service;
                         }
                         if (airport_name.matches(".*\\([a-zA-Z]{3}\\)$")) {
                             int len = airport_name.length();
-                            String airport_code = airport_name.substring(len - 4, len - 1);
+                            String airport_code = airport_name.substring(len - 4, len - 1).toUpperCase();
+
+                            // Skip airports that already failed!
+                            if (excludedAirports.contains(airport_code)) {
+                                System.out.println("Skipping already-tried airport: " + airport_code);
+                                continue;
+                            }
 
                             System.out.println("\nfound a close airport to coordinates " + airport_name);
                             System.out.println("\nfound airport code " + airport_code);
@@ -277,15 +348,18 @@ import org.springframework.stereotype.Service;
                         }
                     }
 
+                    // Zoom out if no valid non-excluded airport was found at this zoom level
+                    zoom += 5;
+
                 } catch (SerpApiException ex) {
                     System.out.println("Exception:");
                     System.out.println(ex.toString());
                     break;
                 }
-
             }
             return emptyJson;
         }
+
 
     }
 

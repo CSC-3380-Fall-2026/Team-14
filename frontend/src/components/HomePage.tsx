@@ -2,14 +2,12 @@ import { lazy, Suspense } from 'react'
 import './HomePage.css'
 import type { Destination } from '../tripDraft'
 import DestinationWeather from './DestinationWeather'
-import type { ItineraryMapResponse } from '../itinerary'
 
 const MapPage = lazy(() => import('./MapPage'))
 
 type HomePageProps = {
   destination: Destination | null
   onDestinationChange: (destination: Destination | null) => void
-  onItineraryLoaded: (data: ItineraryMapResponse) => void
   homeAirport: string
   onHomeAirportChange: (airport: string) => void
 }
