@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.time.LocalDate;
+import java.math.BigDecimal;
 
 import static org.GeauxTravelProject.service.CheapestFlightDates.findCheapest;
 
@@ -32,7 +33,15 @@ public class CoordinateGroupCall {
             System.out.println("Return: " + endDate);
             System.out.println("Price: $" + budget);
             collectedData.put("flight", FlightAPI.generateFlight(homeAirport, startDate, endDate, lat, lng));//departure needs to be given by the user
-            collectedData.put("places", PlacesQuery.generateDailyItinerary(lat, lng, LocalDate.parse(startDate),LocalDate.parse(endDate))); // change
+            // converts the user's preferences into a TripPreferences object
+            TripPreferences preferences = new TripPreferences(startDate,endDate,
+                budget == null || budget.isBlank()
+                ? null : new BigDecimal(budget.trim()),
+                "USD", travelers == null || travelers.isBlank()
+                ? 1 : Integer.parseInt(travelers.trim()), interests, pace, null
+            );
+            // regenerates the itinerary using the user's preferences
+            collectedData.put("places", PlacesQuery.generateDailyItinerary(lat,lng,LocalDate.parse(startDate),LocalDate.parse(endDate),preferences));
         } else {
             //Run all functions at the same time using the incoming lat/long
             JsonObject data = FlightAPI.findNearestAirport(lat, lng);

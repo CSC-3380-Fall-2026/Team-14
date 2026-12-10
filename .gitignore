@@ -46,3 +46,5 @@ bin/
 # Private API credentials
 .env
 .env.local
+
+.env.save
