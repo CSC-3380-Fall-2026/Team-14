@@ -2,6 +2,8 @@ package org.GeauxTravelProject.service;
 
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -787,7 +789,7 @@ public class PlacesQuery {
             JsonObject activity = new JsonObject();
 
             activity.addProperty("name", selected.get(0));
-            activity.addProperty("time", activityTime.toLocalTime().toString());
+            activity.addProperty("time", activityTime.toLocalTime().format(DateTimeFormatter.ofPattern("h:mm a", Locale.US)));
 
             dailyActivities.add(activity);
         }
